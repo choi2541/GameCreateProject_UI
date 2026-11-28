@@ -66,7 +66,8 @@ public class PixelButton : MonoBehaviour
         rt.anchorMin = Vector2.zero;
         rt.anchorMax = Vector2.one;
         rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.offsetMin = new Vector2(-inset.x / m, -inset.y / m);
-        rt.offsetMax = new Vector2(inset.z / m, inset.w / m);
+        // Assign from the source measurements; offsetMin/offsetMax setters can accumulate rounding drift.
+        rt.sizeDelta = new Vector2((inset.x + inset.z) / m, (inset.y + inset.w) / m);
+        rt.anchoredPosition = new Vector2((inset.z - inset.x) / (2f * m), (inset.w - inset.y) / (2f * m));
     }
 }

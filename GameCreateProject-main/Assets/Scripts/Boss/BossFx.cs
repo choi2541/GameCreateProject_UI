@@ -9,6 +9,7 @@ public class BossFx : MonoBehaviour
     private float duration;
     private float time;
     private bool isLine;
+    private bool isFade; // 도넛: 크기 대신 진하기가 차오름
     private Vector3 fullScale;
 
     private static readonly Color AreaColor = new Color(1f, 0.15f, 0.1f, 0.18f);
@@ -46,6 +47,36 @@ public class BossFx : MonoBehaviour
         return fx;
     }
 
+    // 부채꼴 예고 (쓸기). center에서 dir 방향으로 radius, 펼친 각도 angle
+    public static BossFx Cone(Vector2 center, Vector2 dir, float radius, float angle, float duration)
+    {
+        BossFx fx = Create("BossWarnCone", center, duration);
+        fx.transform.rotation = SkillUtil.RotationFor(dir);
+        fx.transform.localScale = Vector3.one * radius * 2f;
+        Sprite pie = BossUtil.Pie(angle);
+        Add(fx.transform, "Area", pie, AreaColor, 3);
+        fx.fill = Add(fx.transform, "Fill", pie, FillColor, 5);
+        fx.fillTransform = fx.fill.transform;
+        fx.fullScale = Vector3.one;
+        fx.fillTransform.localScale = Vector3.zero;
+        return fx;
+    }
+
+    // 도넛 예고 (가운데는 안전). inner ~ outer 사이가 터짐
+    public static BossFx Donut(Vector2 center, float inner, float outer, float duration)
+    {
+        BossFx fx = Create("BossWarnDonut", center, duration);
+        fx.transform.localScale = Vector3.one * outer * 2f;
+        Sprite d = BossUtil.Donut(Mathf.Clamp01(inner / Mathf.Max(0.01f, outer)));
+        Add(fx.transform, "Area", d, AreaColor, 3);
+        Add(fx.transform, "Edge", SkillUtil.RingSprite(), EdgeColor, 4);
+        fx.fill = Add(fx.transform, "Fill", d, new Color(FillColor.r, FillColor.g, FillColor.b, 0f), 5);
+        fx.fillTransform = fx.fill.transform;
+        fx.fullScale = Vector3.one;
+        fx.isFade = true;
+        return fx;
+    }
+
     private static BossFx Create(string name, Vector2 position, float duration)
     {
         GameObject obj = new GameObject(name);
@@ -70,9 +101,12 @@ public class BossFx : MonoBehaviour
     {
         time += Time.deltaTime;
         float t = Mathf.Clamp01(time / duration);
-        fillTransform.localScale = isLine
-            ? new Vector3(fullScale.x * t, fullScale.y, 1f)
-            : fullScale * t;
+        if (isFade)
+            fill.color = new Color(FillColor.r, FillColor.g, FillColor.b, FillColor.a * 1.4f * t);
+        else
+            fillTransform.localScale = isLine
+                ? new Vector3(fullScale.x * t, fullScale.y, 1f)
+                : fullScale * t;
         if (t >= 1f)
             Destroy(gameObject);
     }

@@ -69,6 +69,17 @@ public static class BossUtil
             return false; // 무적 시간
         }
 
+        // 방어력: 피해를 줄이고, 0이면 완전히 막음 (무적 시간만 줌)
+        PlayerDefense defense = PlayerDefense.Instance;
+        if (defense != null)
+        {
+            damage = defense.Reduce(damage);
+            if (damage <= 0) { GiveInvincibility(player); return true; }
+        }
+
+        // 장비: 수호 보호막이 있으면 한 번 막음
+        if (GearEffects.BlockBossHit()) { GiveInvincibility(player); return true; }
+
         int hp = Mathf.Max(0, (int)pCurrent.GetValue(player) - damage);
         Debug.Log($"[보스] 공격 명중: 플레이어에게 피해 {damage}");
         pCurrent.SetValue(player, hp);
@@ -76,10 +87,21 @@ public static class BossUtil
 
         if (hp == 0)
         {
+            // 장비: 피의 서약 4세트 (한 판에 한 번 버티기)
+            if (GearEffects.SurviveLethal()) { GiveInvincibility(player); return true; }
             pDie.Invoke(player, null);
             return true;
         }
 
+        GiveInvincibility(player);
+        GearEffects.AfterBossHit(); // 맞으면 주변 피해 / 반사
+        return true;
+    }
+
+    // 맞은 뒤 무적 시간 + 깜빡임 (팀 PlayerHealth의 접촉 피해와 같은 규칙)
+    public static void GiveInvincibility(PlayerHealth player)
+    {
+        if (player == null || pNextDamage == null) return;
         float invincible = pInvincible != null ? (float)pInvincible.GetValue(player) : 1f;
         pNextDamage.SetValue(player, Time.time + Mathf.Max(0f, invincible));
         if (invincible > 0f && pBlinkStart != null && pIsBlinking != null)
@@ -89,7 +111,6 @@ public static class BossUtil
             if (pSetAlpha != null && pBlinkAlpha != null)
                 pSetAlpha.Invoke(player, new object[] { (float)pBlinkAlpha.GetValue(player) });
         }
-        return true;
     }
 
     public static PlayerHealth Player()
@@ -139,6 +160,56 @@ public static class BossUtil
         tex.Apply();
         triangle = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
         return triangle;
+    }
+
+    // 부채꼴 (오른쪽을 향함, 가운데가 꼭짓점, 지름 1칸). angle = 펼친 각도
+    private static readonly System.Collections.Generic.Dictionary<int, Sprite> pies = new System.Collections.Generic.Dictionary<int, Sprite>();
+    public static Sprite Pie(float angle)
+    {
+        int key = Mathf.RoundToInt(angle);
+        if (pies.TryGetValue(key, out Sprite s) && s != null) return s;
+        const int size = 128;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        Color32[] px = new Color32[size * size];
+        float half = angle * 0.5f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + 0.5f - size * 0.5f, dy = y + 0.5f - size * 0.5f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy) / (size * 0.5f);
+                float a = Mathf.Abs(Mathf.Atan2(dy, dx) * Mathf.Rad2Deg);
+                float alpha = r <= 1f && a <= half ? Mathf.Clamp01((1f - r) * size * 0.5f) : 0f;
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        pies[key] = s;
+        return s;
+    }
+
+    // 도넛 (가운데가 빈 원, 지름 1칸). inner = 안쪽 구멍 지름 비율 (0~1)
+    private static readonly System.Collections.Generic.Dictionary<int, Sprite> donuts = new System.Collections.Generic.Dictionary<int, Sprite>();
+    public static Sprite Donut(float inner)
+    {
+        int key = Mathf.RoundToInt(inner * 100f);
+        if (donuts.TryGetValue(key, out Sprite s) && s != null) return s;
+        const int size = 128;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        Color32[] px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + 0.5f - size * 0.5f, dy = y + 0.5f - size * 0.5f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy) / (size * 0.5f);
+                float alpha = r <= 1f && r >= inner ? 1f : 0f;
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        donuts[key] = s;
+        return s;
     }
 
     private static Sprite MakeSquare(Vector2 pivot)

@@ -12,7 +12,7 @@ public static class BossSetup
     {
         if (EditorApplication.isPlaying)
         {
-            EditorUtility.DisplayDialog("Game UI", "플레이 모드를 끈 상태에서 실행해주세요.", "확인");
+            SetupNotice.Show("Game UI", "플레이 모드를 끈 상태에서 실행해주세요.");
             return;
         }
 

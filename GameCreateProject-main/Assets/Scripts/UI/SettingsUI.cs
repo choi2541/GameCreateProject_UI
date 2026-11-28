@@ -25,6 +25,7 @@ public class SettingsUI : MonoBehaviour
 
     private void Start()
     {
+        if (volumeSlider != null) SettingsExtras.Attach(volumeSlider.transform.parent as RectTransform);
         Bind(volumeSlider, AudioListener.volume, value =>
         {
             AudioListener.volume = value;
@@ -42,10 +43,6 @@ public class SettingsUI : MonoBehaviour
             UpdateTexts();
         });
         UpdateTexts();
-
-        // Tab 창 방식 + 키 설정 항목 추가
-        if (volumeSlider != null)
-            SettingsExtras.Attach(volumeSlider.transform.parent as RectTransform);
 
         if (fullscreenToggle != null)
         {

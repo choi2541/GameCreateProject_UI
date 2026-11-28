@@ -131,6 +131,7 @@ public class StormSummon : FourthJobSkill
 
         // 4) 대폭발
         PlayImpact();
+        ScreenShake.Add(0.35f, 0.5f);
         if (SkillFx.Anim("storm_blast", center, halfH * 2f * blastScreenSize, 0.75f, 0f, 64))
             SkillFx.Burst(center, 1f, halfW * 2.4f, new Color(0.85f, 1f, 0.95f, 0.5f), 0.5f, true); // 바깥으로 퍼지는 충격파
         else

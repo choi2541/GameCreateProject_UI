@@ -14,6 +14,9 @@ public class GameHUD : MonoBehaviour
     [SerializeField] private Image hpFill;
     [SerializeField] private Text hpText;
 
+    [SerializeField] private Text potionCountText, potionKeyText;
+    private ChestManager chests;
+
     [Header("레벨 / 경험치")]
     [SerializeField] private Image expFill;
     [SerializeField] private Text levelText;
@@ -66,14 +69,19 @@ public class GameHUD : MonoBehaviour
     private void Start()
     {
         PlayerStats.Ensure(); // 처음부터 스탯 포인트 표시(STAT +N)가 되도록
-        KeyBindingApplier.Ensure(gameObject); // 설정에서 바꾼 키를 스킬에 적용
+        PlayerDefense.Ensure(); // 방어력 (방어구가 올려 줌)
+        HudOptions.Ensure(gameObject); // 설정의 경험치바 위치 (아래/위)
+        PlayerEquipment.Ensure(); // 방어구 (등급·합성·자동 장착)
+        InventoryUI.Ensure(this, killText, pauseButton); // 가방 버튼 (킬 수 왼쪽) + 가방 창
+        ShrineSystem.Ensure(this, killText != null ? killText.font : null); // 3·4차 전직 신전 (5분 / 10분)
+        KnightJobSystem.Ensure(); // 기사 1~4차
+        DashDustFx.Ensure(); // 대쉬 먼지 이펙트
+        AugmentSkin.Ensure(); // 증강 선택 화면 꾸미기
         if (levelUpText != null)
         {
             levelUpBasePos = levelUpText.rectTransform.anchoredPosition;
             levelUpText.gameObject.SetActive(false);
         }
-        if (statHintText != null)
-            statHintBasePos = statHintText.rectTransform.anchoredPosition;
 
         session = GameSession.Instance;
         progression = PlayerProgression.Instance;
@@ -92,6 +100,8 @@ public class GameHUD : MonoBehaviour
         if (mainMenuButton != null)
             mainMenuButton.gameObject.SetActive(session != null && session.HasMainMenu);
 
+        chests = FindAnyObjectByType<ChestManager>();
+        if (statHintText != null) statHintBasePos = statHintText.rectTransform.anchoredPosition;
         Show(View.None);
     }
 
@@ -110,6 +120,11 @@ public class GameHUD : MonoBehaviour
             HandleKeys();
         }
 
+        if (potionCountText != null)
+        {
+            potionCountText.text = (chests != null ? chests.PotionCount : 0).ToString();
+            potionKeyText.text = KeyBindings.Pretty(KeyBindings.Get(GameAction.Potion));
+        }
         RefreshHealth();
         RefreshLevel();
         RefreshStats();
@@ -132,6 +147,8 @@ public class GameHUD : MonoBehaviour
             return; // 키 설정에서 키를 기다리는 중
         if (UIKeyInput.EscapeDown)
         {
+            if (StatAllocPopup.UsesEscape || InventoryUI.UsesEscape || ShrineSystem.UsesEscape)
+                return; // 스탯 작은 칸 / 가방 창이 Esc를 먼저 씀
             switch (current)
             {
                 case View.None: Open(View.Pause); break;

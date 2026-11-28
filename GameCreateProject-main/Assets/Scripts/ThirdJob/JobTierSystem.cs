@@ -28,6 +28,12 @@ public class JobTierSystem : MonoBehaviour
     [Header("전직 레벨")]
     [SerializeField, Min(2)] private int thirdLevel = 70;
     [SerializeField, Min(3)] private int fourthLevel = 120;
+    [Tooltip("4차 전직은 이 시간(분)이 지난 뒤에만 열림. 0 = 시간 조건 없음")]
+    [SerializeField, Min(0f)] private float fourthAfterMinutes = 10f;
+    [Tooltip("끄면 시간 조건 없이 레벨만 되면 4차 (지금은 꺼 둠. 신전이 들어오면 조건을 다시 짤 예정)")]
+    [SerializeField] private bool useFourthTimeGate = false;
+    [Tooltip("켜면 3·4차는 신전(ShrineSystem)에 닿아야만 전직 (레벨로 뜨는 창은 안 뜸)")]
+    [SerializeField] private bool useShrines = true;
 
     [Header("직업 이름 (Tab 창에 표시)")]
     [SerializeField] private string shadowName = "그림자 궁수";
@@ -155,8 +161,32 @@ public class JobTierSystem : MonoBehaviour
         ShowLater(laterAvailable);
     }
 
-    private bool CanThird() => SecondDone && Level >= thirdLevel && Time.timeScale > 0f;
-    private bool CanFourth() => Tier == 3 && Level >= fourthLevel && HasFourthSkills() && Time.timeScale > 0f;
+    public bool UsesShrines => useShrines;
+    public bool SecondJobDone => SecondDone;
+    private string shrineTitle; // 신전에서 연 4차 창이면 신전 이름
+
+    // 신전에서 3차 전직 (신전 종류가 갈래를 정함)
+    public bool ShrineThird(ArcherBranch branch)
+    {
+        if (Tier != 2 || !SecondDone || IsChoosing) return false;
+        Advance3(branch);
+        return true;
+    }
+
+    // 신전에서 4차 창 열기 (스킬 목록 + 4차 전직하기 / 나중에)
+    public bool ShrineFourth(string title)
+    {
+        if (Tier != 3 || IsChoosing) return false;
+        if (!HasFourthSkills()) { Advance4(); return true; }
+        shrineTitle = title;
+        OpenFourth();
+        shrineTitle = null;
+        return true;
+    }
+
+    private bool CanThird() => !useShrines && SecondDone && Level >= thirdLevel && Time.timeScale > 0f;
+    private bool CanFourth() => !useShrines && Tier == 3 && Level >= fourthLevel && FourthTimeReached && HasFourthSkills() && Time.timeScale > 0f;
+    private bool FourthTimeReached => !useFourthTimeGate || fourthAfterMinutes <= 0f || GameSession.Instance == null || GameSession.Instance.SurvivalTime >= fourthAfterMinutes * 60f;
 
     private bool HasFourthSkills()
     {
@@ -319,7 +349,10 @@ public class JobTierSystem : MonoBehaviour
         fourthRoot.SetActive(true);
         Font font = uiFont != null ? uiFont : runtimeFont;
         Color col = Branch == ArcherBranch.Shadow ? ShadowUI : StormUI;
-        fourthTitle.text = $"Lv{fourthLevel} 달성!  {(Branch == ArcherBranch.Shadow ? shadowName : stormName)}의 힘이 깨어납니다";
+        string jobName = Branch == ArcherBranch.Shadow ? shadowName : stormName;
+        fourthTitle.text = !string.IsNullOrEmpty(shrineTitle)
+            ? $"{shrineTitle}  ·  {jobName}의 힘이 깨어납니다"
+            : $"Lv{fourthLevel} 달성!  {jobName}의 힘이 깨어납니다";
 
         foreach (Transform child in fourthList) Destroy(child.gameObject);
         int row = 0;

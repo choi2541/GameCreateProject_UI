@@ -15,13 +15,13 @@ public static class JobTierSetup
     {
         if (EditorApplication.isPlaying)
         {
-            EditorUtility.DisplayDialog("Game UI", "플레이 모드를 끈 상태에서 실행해주세요.", "확인");
+            SetupNotice.Show("Game UI", "플레이 모드를 끈 상태에서 실행해주세요.");
             return;
         }
         PlayerHealth player = UnityEngine.Object.FindAnyObjectByType<PlayerHealth>(FindObjectsInactive.Include);
         if (player == null)
         {
-            EditorUtility.DisplayDialog("Game UI", "씬에서 Player(PlayerHealth)를 찾지 못했습니다.", "확인");
+            SetupNotice.Show("Game UI", "씬에서 Player(PlayerHealth)를 찾지 못했습니다.");
             return;
         }
         GameObject go = player.gameObject;
@@ -73,7 +73,7 @@ public static class JobTierSetup
         Selection.activeGameObject = go;
         Debug.Log($"[JobTierSetup] 3차 스킬 10개 + 4차 스킬 {fourth}개를 Player에 붙이고 씬을 저장했습니다. " +
                   "(테스트: 2차 전직 후 플레이 중 F9 = 3차 창, F10 = 4차 창)", go);
-        EditorUtility.DisplayDialog("Game UI", "3차·4차 전직을 설정하고 씬을 저장했어요.\n(3차 Lv70 / 4차 Lv120, 테스트: 플레이 중 F9 / F10)", "확인");
+        SetupNotice.Show("Game UI", "3차·4차 전직을 설정하고 씬을 저장했어요.\n(3차 Lv70 / 4차 Lv120, 테스트: 플레이 중 F9 / F10)");
     }
 
     private static Type FindType(string name)

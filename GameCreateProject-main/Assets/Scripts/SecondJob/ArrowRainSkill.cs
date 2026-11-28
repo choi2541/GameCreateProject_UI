@@ -1,11 +1,15 @@
 ﻿using System.Collections;
 using UnityEngine;
 
-// [2차 X] 화살비 (임시, 미스포츈 E 느낌)
-// 가까운 적 위치(없으면 앞쪽)에 원형 장판을 깔고, 그 안에 일정 시간 화살이 쏟아지며 계속 피해.
+// [2차 X] 화살비
+// 적이 많은 자리(없으면 앞쪽)에 장판을 깔고, 그 안에 일정 시간 화살이 쏟아지며 계속 피해.
+// 그림(Resources/SkillFx/rain_zone 등)이 있으면: 바닥에 눕힌 타원 + 비스듬히 날아와 땅에 박히는 화살 (ArrowRainFx)
+//   타원은 원(Radius)과 넓이가 같아요 → 가로로 조금 넓고 세로로 좁음. 피해 범위도 그 타원 그대로.
 [DisallowMultipleComponent]
 public class ArrowRainSkill : ArcherSkillBase, ISecondJobSkill
 {
+    [Tooltip("켜면 적이 많이 맞는 자리를 고름 / 끄면 가장 가까운 적")]
+    [SerializeField] private bool preferMultipleTargets = true;
     [Header("화살비")]
     [SerializeField, Min(0.5f)] private float radius = 2.5f;
     [SerializeField, Min(0.2f)] private float duration = 2.5f;
@@ -20,6 +24,7 @@ public class ArrowRainSkill : ArcherSkillBase, ISecondJobSkill
     [SerializeField] private Color zoneColor = new Color(1f, 0.55f, 0.25f, 0.22f);
 
     private GameObject zone;
+    private RainZoneView zoneView;
 
     private void Reset()
     {
@@ -31,9 +36,15 @@ public class ArrowRainSkill : ArcherSkillBase, ISecondJobSkill
     protected override bool Cast()
     {
         StopAllCoroutines();
-        EnemyHealth target = SkillUtil.Nearest(Enemies, Origin, aimRange);
-        Vector2 center = target != null ? (Vector2)target.transform.position
-            : Origin + LastMoveDirection * defaultDistance;
+        Vector2 center = Origin + LastMoveDirection * defaultDistance;
+        if (preferMultipleTargets) // 적이 가장 많이 들어오는 자리 (팀장님 조준)
+            center = SkillTargeting.Rain(Enemies, Origin, aimRange, radius, center).Aim;
+        else
+        {
+            EnemyHealth target = SkillUtil.Nearest(Enemies, Origin, aimRange);
+            if (target != null) center = target.transform.position;
+        }
+        GetComponentInParent<PlayerAttackVisual>()?.PlayAttack(center - Origin);
         StartCoroutine(Rain(center));
         return true;
     }
@@ -41,8 +52,15 @@ public class ArrowRainSkill : ArcherSkillBase, ISecondJobSkill
     private IEnumerator Rain(Vector2 center)
     {
         if (zone != null) Destroy(zone);
-        zone = CreateZone(center);
-        SkillFx.Burst(center, radius * 2f, radius * 2.3f, new Color(1f, 0.7f, 0.3f, 0.7f), 0.3f, true);
+        if (zoneView != null) zoneView.End();
+        bool art = ArrowRainFx.HasArt;
+        Vector2 radii = art ? ArrowRainFx.Radii(radius) : new Vector2(radius, radius);
+        if (art) zoneView = RainZoneView.Spawn(center, radii, duration);
+        else
+        {
+            zone = CreateZone(center);
+            SkillFx.Burst(center, radius * 2f, radius * 2.3f, new Color(1f, 0.7f, 0.3f, 0.7f), 0.3f, true);
+        }
 
         float elapsed = 0f;
         while (elapsed < duration)
@@ -51,12 +69,15 @@ public class ArrowRainSkill : ArcherSkillBase, ISecondJobSkill
             if (OwnerDead) break;
             for (int i = 0; i < arrowsPerTick; i++)
             {
-                Vector2 spot = center + Random.insideUnitCircle * radius;
-                // 그림이 있으면: 떨어지는 화살(3칸) → 땅에 닿으면 흙·초록 불꽃 (크기는 Arrow Scale로 조절)
+                Vector2 spot = ArrowRainFx.RandomPoint(center, radii);
+                // 새 그림: 그림자 → 비스듬히 날아옴 → 흙먼지 + 땅에 박힘 (크기는 Arrow Scale로 조절, 조금씩 엇갈려 떨어짐)
+                if (art && RainArrowView.Spawn(spot, arrowScale / 0.7f, Random.Range(0f, Mathf.Max(0.05f, tickInterval) * 0.7f))) continue;
+                // 예전 그림: 떨어지는 화살(3칸) → 땅에 닿으면 흙·초록 불꽃
                 if (!SkillFx.FallFrames("rain_arrow", spot, 1.6f, 0.14f, 1.4f * arrowScale / 0.7f, "rain_hit", 0.9f, 0.3f))
                     SkillFx.Fall(arrowSprite, spot, 1.6f, arrowColor, 0.14f, Mathf.Max(0.01f, arrowScale));
             }
-            SkillUtil.DamageInRadius(Enemies, center, radius, SkillModifiers.Damage(damagePerTick));
+            if (art) ArrowRainFx.DamageInEllipse(Enemies, center, radii, SkillModifiers.Damage(damagePerTick));
+            else SkillUtil.DamageInRadius(Enemies, center, radius, SkillModifiers.Damage(damagePerTick));
 
             float wait = Mathf.Min(Mathf.Max(0.05f, tickInterval), duration - elapsed);
             yield return new WaitForSeconds(wait);
@@ -64,6 +85,7 @@ public class ArrowRainSkill : ArcherSkillBase, ISecondJobSkill
         }
 
         if (zone != null) Destroy(zone);
+        if (zoneView != null) { zoneView.End(); zoneView = null; }
     }
 
     private GameObject CreateZone(Vector2 center)
@@ -93,5 +115,6 @@ public class ArrowRainSkill : ArcherSkillBase, ISecondJobSkill
     {
         base.OnDisable();
         if (zone != null) Destroy(zone);
+        if (zoneView != null) { zoneView.End(); zoneView = null; }
     }
 }

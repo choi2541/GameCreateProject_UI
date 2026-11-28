@@ -130,7 +130,7 @@ public class FourthJobHUD : MonoBehaviour
 
             SkillSlotUI anchor = null;
             foreach (SkillSlotUI ui in FindObjectsByType<SkillSlotUI>(FindObjectsSortMode.None))
-                if (ui.DisplayKey == SkillSlotUI.PrettyKey(skill.Key.ToString())) { anchor = ui; break; }
+                if (ui.DisplayKey == skill.BoundKeyText) { anchor = ui; break; }
             if (anchor == null) continue; // 스킬 칸이 아직 없음 → 다음에 다시
 
             if (existing != null) slots.Remove(existing);

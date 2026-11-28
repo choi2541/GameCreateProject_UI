@@ -7,6 +7,9 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class ArcherVolleySkill : ArcherSkillBase, ISecondJobSkill
 {
+    [Tooltip("켜면 적이 많이 맞는 방향을 고름 / 끄면 가장 가까운 적")]
+    [SerializeField] private bool preferMultipleTargets = true;
+    private const float HitRadius = 0.28f;
     [Header("부채꼴 사격")]
     [Tooltip("켜면 한 번에 부채꼴 발사 (애쉬 W) / 끄면 한 발씩 쓸면서 발사 (예전 방식)")]
     [SerializeField] private bool fireAllAtOnce = true;
@@ -46,16 +49,20 @@ public class ArcherVolleySkill : ArcherSkillBase, ISecondJobSkill
     protected override bool Cast()
     {
         if (firing || OwnerDead) return false;
+        // 방향: 발동 순간 한 번 정함 (여러 적 우선 = 팀장님 조준)
+        Vector2 aim = preferMultipleTargets
+            ? SkillTargeting.Volley(Enemies, Origin, aimRange, range, HitRadius, arrowCount, sweepAngle, LastMoveDirection).Aim
+            : AimDirection();
         if (fireAllAtOnce)
         {
-            FireFan(AimDirection());
-            GetComponentInParent<PlayerAttackVisual>()?.PlayAttack();
+            FireFan(aim);
+            GetComponentInParent<PlayerAttackVisual>()?.PlayAttack(aim);
             PlayShot();
         }
         else
         {
             firing = true;
-            StartCoroutine(Sweep(AimDirection()));
+            StartCoroutine(Sweep(aim));
         }
         return true;
     }
@@ -91,7 +98,7 @@ public class ArcherVolleySkill : ArcherSkillBase, ISecondJobSkill
 
             SkillProjectile.Spawn(arrowSprite, arrowColor, Origin, SkillUtil.Rotate(aim, angle),
                 speed, range, SkillModifiers.Damage(damage), 0.28f, true, false, Enemies, arrowScale);
-            GetComponentInParent<PlayerAttackVisual>()?.PlayAttack();
+            GetComponentInParent<PlayerAttackVisual>()?.PlayAttack(SkillUtil.Rotate(aim, angle));
             PlayShot();
             yield return new WaitForSeconds(Mathf.Max(0.01f, interval));
         }

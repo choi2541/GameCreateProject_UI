@@ -44,6 +44,26 @@ public class CharacterWindowUI : MonoBehaviour
         Refresh();
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJobName() { JobNameOverride = null; }
+
+    private static readonly System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance
+        | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+    private static readonly System.Reflection.FieldInfo downField = typeof(PlayerAttackVisual).GetField("down", Any);
+    private static readonly System.Reflection.FieldInfo noviceDownField = typeof(PlayerAttackVisual).GetField("noviceDown", Any);
+
+    // 팀 PlayerAttackVisual에서 지금 외형(미전직/궁수)의 서 있는 그림을 읽기만 함 (팀 코드는 안 고침)
+    internal static Sprite StandingSprite(PlayerHealth player) // 가방 창도 같이 씀
+    {
+        PlayerAttackVisual visual = player != null ? player.GetComponent<PlayerAttackVisual>() : null;
+        if (visual == null) return null;
+        Sprite knight = KnightLook.Standing(); // 기사면 기사 그림 (1차 견습 · 2차 · 버서커 · 마검사)
+        if (knight != null) return knight;
+        System.Reflection.FieldInfo f = visual.IsNoviceVisual ? noviceDownField : downField;
+        var frames = f != null ? f.GetValue(visual) as PlayerAttackVisual.DirectionFrames : null;
+        return frames != null && frames.idle != null && frames.idle.Length > 0 ? frames.idle[0] : null;
+    }
+
     private void UpdatePortrait()
     {
         if (portrait == null)
@@ -54,8 +74,7 @@ public class CharacterWindowUI : MonoBehaviour
         {
             GameSession session = GameSession.Instance;
             PlayerHealth player = session != null ? session.Player : null;
-            PlayerSpriteAnimator anim = player != null ? player.GetComponent<PlayerSpriteAnimator>() : null;
-            if (anim != null) sprite = anim.PortraitSprite; // 서 있는 모습 고정
+            sprite = StandingSprite(player); // 서 있는 모습 고정 (팀장님 4방향 모션의 아래 방향 첫 칸)
             if (sprite == null && player != null)
             {
                 foreach (SpriteRenderer sr in player.GetComponentsInChildren<SpriteRenderer>())
@@ -85,7 +104,9 @@ public class CharacterWindowUI : MonoBehaviour
             : progression != null ? JobName(progression.CurrentJob) : "-";
         Set(jobText, job);
         Set(levelText, progression != null ? $"Lv. {progression.Level}" : "-");
-        Set(hpText, player != null ? $"{player.CurrentHealth} / {player.MaxHealth}" : "-");
+        PlayerDefense defense = PlayerDefense.Instance;
+        string def = defense != null && defense.Defense > 0 ? $"   DEF {defense.Defense} (-{Mathf.RoundToInt(defense.Reduction * 100f)}%)" : ""; // 관통을 뺀 실제 감소
+        Set(hpText, player != null ? $"{player.CurrentHealth} / {player.MaxHealth}{def}" : "-");
         Set(expText, progression != null ? $"{progression.Experience} / {progression.RequiredExperience}" : "-");
         Set(timeText, session != null ? GameSession.FormatTime(session.SurvivalTime) : "-");
         Set(killText, session != null ? session.Kills.ToString() : "-");
@@ -102,7 +123,7 @@ public class CharacterWindowUI : MonoBehaviour
         switch (job)
         {
             case PlayerJob.Warrior: return "WARRIOR";
-            case PlayerJob.Archer: return "ARCHER";
+            case PlayerJob.Archer: return "1차 궁수";
             default: return "NOVICE";
         }
     }

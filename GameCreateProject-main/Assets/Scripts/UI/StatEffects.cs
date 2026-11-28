@@ -38,6 +38,7 @@ public class StatEffects : MonoBehaviour
         public Component component;
         public FieldInfo field;
         public double baseValue;
+        public double lastWritten = double.NaN; // 우리가 마지막으로 쓴 값 (다른 코드가 바꾸면 그 값을 새 기준으로)
         public string stat; // STR, SKL, CDR, SPD, VIT
     }
 
@@ -50,6 +51,9 @@ public class StatEffects : MonoBehaviour
         ("PiercingProjectileSkill", "cooldown", "CDR"),
         ("PlayerMovement", "moveSpeed", "SPD"),
         ("PlayerHealth", "maxHealth", "VIT"),
+        ("AutoAttack", "attackInterval", "ASPD"),           // 장비: 공격 속도
+        ("AutoProjectileAttack", "attackInterval", "ASPD"),
+        ("AutoAttack", "attackRange", "RANGE"),             // 장비: 기본 공격 사거리
     };
 
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -90,6 +94,8 @@ public class StatEffects : MonoBehaviour
     private void OnDestroy()
     {
         PendingExp = 0f;
+        ExtraDamagePercent = ExtraMovePercent = ExtraAttackSpeedPercent = ExtraRangePercent = 0f;
+        ExtraHealth = 0;
         if (stats != null) stats.StatChanged -= OnStatChanged;
         if (progression != null) progression.Changed -= OnProgressChanged;
         // 지우면 원래 값으로
@@ -131,6 +137,18 @@ public class StatEffects : MonoBehaviour
         return added;
     }
 
+    // ───────── 장비(세트·무기)가 더하는 값. GearEffects가 바꾸고 Refresh()를 부릅니다 ─────────
+    public static float ExtraDamagePercent;      // 기본 공격 피해 +%
+    public static float ExtraMovePercent;        // 이동 속도 +%
+    public static float ExtraAttackSpeedPercent; // 기본 공격 속도 +% (간격이 짧아짐)
+    public static float ExtraRangePercent;       // 기본 공격 사거리 +%
+    public static int ExtraHealth;               // 최대 체력 +
+
+    private static StatEffects active;
+    public static void Refresh() { if (active != null) active.Apply(); }
+    private void OnEnable() { active = this; }
+    private void OnDisable() { if (active == this) active = null; }
+
     private void Apply()
     {
         if (stats == null) stats = PlayerStats.Instance;
@@ -139,14 +157,20 @@ public class StatEffects : MonoBehaviour
         foreach (Target t in targets)
         {
             if (t.component == null) continue;
+            // 다른 코드(전직 등)가 값을 바꿨으면 그 값을 새 기준으로 삼음
+            double now = System.Convert.ToDouble(t.field.GetValue(t.component));
+            if (!double.IsNaN(t.lastWritten) && System.Math.Abs(now - t.lastWritten) > 0.0001)
+                t.baseValue = now;
             double v = t.baseValue;
             switch (t.stat)
             {
-                case "STR": v *= 1.0 + stats.Get("STR") * strDamagePercent / 100.0; break;
+                case "STR": v *= (1.0 + stats.Get("STR") * strDamagePercent / 100.0) * (1.0 + ExtraDamagePercent / 100.0); break;
                 case "SKL": v *= 1.0 + stats.SkillDamageBonus; break;
                 case "CDR": v *= 1.0 - stats.CooldownReduction; break;
-                case "SPD": v *= 1.0 + stats.Get("SPD") * spdMovePercent / 100.0; break;
-                case "VIT": v += stats.Get("VIT") * vitHealth; break;
+                case "SPD": v *= 1.0 + stats.Get("SPD") * spdMovePercent / 100.0 + ExtraMovePercent / 100.0; break;
+                case "VIT": v += stats.Get("VIT") * vitHealth + ExtraHealth; break;
+                case "ASPD": v /= 1.0 + Mathf.Max(0f, ExtraAttackSpeedPercent) / 100.0; break;
+                case "RANGE": v *= 1.0 + ExtraRangePercent / 100.0; break;
             }
 
             if (t.stat == "VIT")
@@ -168,9 +192,17 @@ public class StatEffects : MonoBehaviour
     private static void Set(Target t, double value)
     {
         if (t.field.FieldType == typeof(int))
-            t.field.SetValue(t.component, Mathf.Max(1, Mathf.RoundToInt((float)value)));
+        {
+            int v = Mathf.Max(1, Mathf.RoundToInt((float)value));
+            t.field.SetValue(t.component, v);
+            t.lastWritten = v;
+        }
         else
-            t.field.SetValue(t.component, Mathf.Max(0.01f, (float)value));
+        {
+            float v = Mathf.Max(0.01f, (float)value);
+            t.field.SetValue(t.component, v);
+            t.lastWritten = v;
+        }
     }
 
     // ───────── 경험치 보너스 ─────────

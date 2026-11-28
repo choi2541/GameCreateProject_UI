@@ -39,19 +39,30 @@ public class SkillSlotUI : MonoBehaviour
     private float nextBindTry;
     private float nextSwapCheck;
     private CanvasGroup group;
+    private Sprite defaultIcon;
 
     // 지금 슬롯에 표시 중인 키 (예: "X") — 4차 강화 칸이 X/C 칸 위치를 찾을 때 사용
-    public string DisplayKey => keyText != null && !string.IsNullOrEmpty(keyText.text) ? keyText.text : SlotKey;
+    public string DisplayKey => keyText != null && !string.IsNullOrEmpty(keyText.text) ? keyText.text : fallbackKeyLabel;
 
     public void SetSkill(MonoBehaviour source)
     {
         skillSource = source;
         skill = source as ISkillCooldown;
+        if (icon != null)
+        {
+            Sprite own = SkillIcons.For(source); // 받은 아이콘이 있으면 그걸로
+            icon.sprite = own != null ? own : source is ArcherSkillBase archer && archer.SkillIcon != null ? archer.SkillIcon : defaultIcon;
+        }
+        nextIconCheck = Time.unscaledTime + 0.5f;
     }
+
+    private float nextIconCheck;
 
     private void Awake()
     {
-        skill = skillSource as ISkillCooldown;
+        defaultIcon = icon != null ? icon.sprite : null;
+        SetSkill(skillSource);
+        if (icon != null) icon.enabled = false;
 
         group = GetComponent<CanvasGroup>();
         if (group == null)
@@ -104,26 +115,18 @@ public class SkillSlotUI : MonoBehaviour
         }
     }
 
-    // 이 칸의 지금 키 글자 (키 설정에서 바꾼 키. 예: Z 칸을 Q로 바꾸면 "Q")
-    private string SlotKey => KeyBindings.ActionForSlotLabel(fallbackKeyLabel, out GameAction a)
-        ? KeyBindings.Pretty(KeyBindings.Get(a)) : fallbackKeyLabel;
+    private static readonly string[] SlotKeys = { "SHIFT", "Z", "X", "C" };
 
     private bool Matches(MonoBehaviour behaviour, ISkillCooldown cd)
     {
         string key = PrettyKey(cd.KeyLabel);
-        string mine = SlotKey;
-        if (!string.IsNullOrEmpty(mine) && key == mine)
+        if (!string.IsNullOrEmpty(fallbackKeyLabel) && key == fallbackKeyLabel)
             return true;
 
-        // 이름으로 찾을 때, 다른 칸의 키(대쉬/스킬1~3)를 쓰는 스킬은 제외
+        // 이름으로 찾을 때, 다른 칸의 키(SHIFT/Z/X/C)를 쓰는 스킬은 제외
         // (예: Z 칸 키워드 "Piercing"이 C키 스킬 PiercingGaleSkill에 잘못 붙는 것 방지)
-        foreach (GameAction other in KeyBindings.All)
-        {
-            if (other == GameAction.Character) continue;
-            string otherKey = KeyBindings.Pretty(KeyBindings.Get(other));
-            if (otherKey == key && otherKey != mine)
-                return false;
-        }
+        if (System.Array.IndexOf(SlotKeys, key) >= 0 && key != fallbackKeyLabel)
+            return false;
 
         string typeName = behaviour.GetType().Name;
         if (autoBindKeywords == null)
@@ -145,7 +148,7 @@ public class SkillSlotUI : MonoBehaviour
             return;
         nextSwapCheck = Time.unscaledTime + 0.25f;
 
-        string key = skill != null ? PrettyKey(skill.KeyLabel) : SlotKey;
+        string key = skill != null ? PrettyKey(skill.KeyLabel) : fallbackKeyLabel;
         if (string.IsNullOrEmpty(key))
             return;
 
@@ -185,65 +188,80 @@ public class SkillSlotUI : MonoBehaviour
             }
         }
 
+        // 대쉬 칸 아이콘은 직업·단계가 바뀌면 같이 바뀜
+        if (icon != null && skillSource != null && Time.unscaledTime >= nextIconCheck)
+        {
+            nextIconCheck = Time.unscaledTime + 0.5f;
+            Sprite own = SkillIcons.For(skillSource);
+            if (own != null && icon.sprite != own) icon.sprite = own;
+        }
+
         bool hasSkill = skill != null && skillSource != null;
-        bool usable = hasSkill && skillSource.isActiveAndEnabled;
+        var progression = PlayerProgression.Instance;
+        bool hasJob = progression != null && progression.CurrentJob != PlayerJob.None;
+        bool jobSkill = skillSource is ArcherSkillBase;
+        bool usable = hasSkill && skillSource.isActiveAndEnabled && (!jobSkill || hasJob);
         float remaining = usable ? Mathf.Max(0f, skill.CooldownRemaining) : 0f;
         float duration = hasSkill ? Mathf.Max(0.01f, skill.Cooldown) : 1f;
 
         // 쓸 수 있을 때만 보이기 (부드럽게 나타남/사라짐)
         if (group != null)
         {
-            PlayerProgression progression = PlayerProgression.Instance;
-            bool hasJob = progression != null && progression.CurrentJob != PlayerJob.None;
             bool visible = !hideWhenUnavailable || usable || (showAfterJob && hasJob);
             float target = visible ? 1f : 0f;
             group.alpha = Mathf.MoveTowards(group.alpha, target, fadeSpeed * Time.unscaledDeltaTime);
         }
 
+        bool ready = usable && (skillSource is StackDashUIAdapter stack ? stack.Charges > 0 : remaining <= 0f);
+        bool cooling = usable && !ready;
         if (background != null)
-            background.color = !hasSkill ? emptyColor : usable ? readyColor : lockedColor;
+            background.color = cooling ? Color.black : !hasSkill ? emptyColor : ready ? readyColor : lockedColor;
 
         if (icon != null)
         {
-            icon.enabled = hasSkill && icon.sprite != null;
-            icon.color = usable ? Color.white : new Color(1f, 1f, 1f, 0.35f);
+            icon.enabled = usable && icon.sprite != null;
+            icon.color = cooling ? Color.black : usable ? Color.white : new Color(1f, 1f, 1f, 0.35f);
         }
 
         if (cooldownOverlay != null)
         {
-            cooldownOverlay.enabled = remaining > 0f;
+            cooldownOverlay.enabled = cooling && remaining > 0f;
             cooldownOverlay.fillAmount = Mathf.Clamp01(remaining / duration);
         }
 
-        // 글자는 값이 바뀔 때만 새로 만듦 (매 프레임 문자열을 만들지 않게)
         if (cooldownText != null)
         {
-            int shown = remaining <= 0f ? -1 : remaining >= 1f ? Mathf.CeilToInt(remaining) * 10 + 10000 : Mathf.CeilToInt(remaining * 10f);
-            if (shown != lastCooldownShown)
-            {
-                lastCooldownShown = shown;
-                cooldownText.text = remaining <= 0f ? ""
-                    : remaining >= 1f ? Mathf.CeilToInt(remaining).ToString()
-                    : (shown / 10f).ToString("0.0");
-            }
+            cooldownText.text = remaining <= 0f ? ""
+                : remaining >= 1f ? Mathf.CeilToInt(remaining).ToString()
+                : remaining.ToString("0.0");
         }
 
+        string shownKey = KeyBindings.ActionForSlotLabel(fallbackKeyLabel, out GameAction action)
+            ? KeyBindings.Pretty(KeyBindings.Get(action)) : (hasSkill ? PrettyKey(skill.KeyLabel) : fallbackKeyLabel);
         if (keyText != null)
-        {
-            string key = skillSource is StackDashUIAdapter dash ? dash.KeyLabel : hasSkill ? skill.KeyLabel : SlotKey;
-            int charges = skillSource is StackDashUIAdapter d2 ? d2.Charges * 100 + d2.MaxCharges : -1;
-            if (key != lastKeySource || charges != lastKeyCharges)
-            {
-                lastKeySource = key; lastKeyCharges = charges;
-                keyText.text = skillSource is StackDashUIAdapter d3
-                    ? $"{PrettyKey(d3.KeyLabel)} {d3.Charges}/{d3.MaxCharges}"
-                    : hasSkill ? PrettyKey(skill.KeyLabel) : SlotKey;
-            }
-        }
+            keyText.text = skillSource is StackDashUIAdapter dash
+                ? $"{shownKey}  {dash.Charges}/{dash.MaxCharges}"
+                : shownKey;
     }
 
-    private int lastCooldownShown = int.MinValue, lastKeyCharges = int.MinValue;
-    private string lastKeySource;
-
-    public static string PrettyKey(string key) => KeyBindings.Pretty(key);
+    private static string PrettyKey(string key)
+    {
+        if (string.IsNullOrEmpty(key))
+            return "";
+        switch (key)
+        {
+            case "LeftShift":
+            case "RightShift": return "SHIFT";
+            case "LeftControl":
+            case "RightControl": return "CTRL";
+            case "LeftAlt":
+            case "RightAlt": return "ALT";
+            case "Space": return "SPACE";
+            case "Mouse0": return "L-CLICK";
+            case "Mouse1": return "R-CLICK";
+        }
+        if (key.StartsWith("Alpha") && key.Length == 6)
+            return key.Substring(5);
+        return key.ToUpperInvariant();
+    }
 }

@@ -69,12 +69,24 @@ public class DevCheats : MonoBehaviour
         Header("치트 (테스트용)");
         Row("레벨 +1", () => AddLevels(1), "+10", () => AddLevels(10), "+100", () => AddLevels(100));
         Row("스탯 +999", () => PlayerStats.Ensure()?.AddBonusPoints(999));
+        Row("방어력 +10", () => AddDefense(10), "방어력 0", () => AddDefense(0));
+        Row("방어구 +1", () => AddArmor(1), "+10", () => AddArmor(10), "비우기", () => PlayerEquipment.Ensure()?.Clear());
+        Row("에픽 방어구", () => PlayerEquipment.Ensure()?.AddRandomArmor(ItemGrade.Epic), "레전드", () => PlayerEquipment.Ensure()?.AddRandomArmor(ItemGrade.Legend));
+        Row("무기 +1", () => PlayerEquipment.Ensure()?.AddRandomWeapon(ArmorDrops.RollGrade(60f, 30f, 8f, 2f)), "레전드 무기", () => PlayerEquipment.Ensure()?.AddRandomWeapon(ItemGrade.Legend));
+        Row("폭풍 활", () => PlayerEquipment.Ensure()?.Add(ItemKey.Weapon(WeaponType.StormBow, ItemGrade.Legend)), "그림자 활", () => PlayerEquipment.Ensure()?.Add(ItemKey.Weapon(WeaponType.ShadowBow, ItemGrade.Legend)));
+        Row("정령검", () => PlayerEquipment.Ensure()?.Add(ItemKey.Weapon(WeaponType.SpiritSword, ItemGrade.Legend)), "피의 대검", () => PlayerEquipment.Ensure()?.Add(ItemKey.Weapon(WeaponType.BloodSword, ItemGrade.Legend)));
+        Row("저장", () => { SaveSystem.SaveNow(); Say("저장함"); }, "기록 +1 (테스트)", () => { SaveSystem.AddRecord(false); Say("기록 추가"); });
         Header("전직");
         Row("1차 궁수", Job1, "2차", Job2);
         Row("3차 폭풍", () => Job3(ArcherBranch.Storm), "3차 그림자", () => Job3(ArcherBranch.Shadow));
-        Row("4차", Job4);
+        Row("4차", Job4, "신전 소환", () => Say(ShrineSystem.SpawnNow()));
+        Row("부적 에픽", () => Accessory.Give((int)ItemGrade.Epic), "부적 레전드", () => Accessory.Give((int)ItemGrade.Legend), "부적 상태", () => Say(Accessory.Summary));
+        Row("1차 기사", () => Knight(1, KnightBranch.None), "기사 2차", () => Knight(2, KnightBranch.None));
+        Row("마검사", () => Knight(3, KnightBranch.Spellblade), "버서커", () => Knight(3, KnightBranch.Berserker), "버서커 4차", () => Knight(4, KnightBranch.Berserker));
+        Row("마검사 4차", () => Knight(4, KnightBranch.Spellblade));
         Header("보스");
-        Row("5분 보스", () => Boss(0), "10분", () => Boss(1), "15분", () => Boss(2));
+        Row("오크 족장", () => Boss(0), "뿌리 포식자", () => Boss(1), "기마대장", () => Boss(2));
+        Row("몹 1단계", () => MobStage(0), "2단계 나무", () => MobStage(1), "3단계 언데드", () => MobStage(2));
         Header("기타");
         Button timeBtn = Row("시간 무한: 끔", ToggleEndless)[0];
         timeButtonLabel = timeBtn.GetComponentInChildren<Text>();
@@ -158,6 +170,22 @@ public class DevCheats : MonoBehaviour
         Say("4차: " + t.Branch);
     }
 
+    // 기사: 직업이 비어 있으면 기사로 정하고, 원하는 단계까지 올림
+    private void Knight(int tier, KnightBranch branch)
+    {
+        PlayerProgression p = Prog;
+        if (p == null) return;
+        ReachLevel(2);
+        if (p.CurrentJob == PlayerJob.None) { KnightJobSystem.Ensure(); p.OpenJobSelection(); JobChoice.Confirm(p, PlayerJob.Warrior); }
+        if (p.CurrentJob != PlayerJob.Warrior) { Say("이미 궁수예요 (초기화 후 다시)"); return; }
+        KnightJobSystem k = KnightJobSystem.Instance;
+        if (k == null) { Say("기사 시스템 없음"); return; }
+        if (tier >= 2) { ReachLevel(30); k.Advance2(); }
+        if (tier >= 3 && k.Tier == 2) k.Advance3(branch);
+        if (tier >= 4) k.Advance4();
+        Say("기사 " + k.Tier + "차 " + (k.Branch == KnightBranch.None ? "" : k.Branch.ToString()));
+    }
+
     private void Boss(int index)
     {
         BossDirector d = FindAnyObjectByType<BossDirector>();
@@ -166,7 +194,29 @@ public class DevCheats : MonoBehaviour
         Say("보스 " + (index + 1) + " 소환");
     }
 
+    private void MobStage(int stage)
+    {
+        MobThemes.SetStage(stage, true);
+        Say("몹: " + MobThemes.StageName(stage) + (stage == 0 ? " (새로 나오는 몹부터)" : ""));
+    }
+
     private bool endless;
+    // 방어력 확인용 (0을 넣으면 치트로 올린 방어력을 지움)
+    private void AddDefense(int amount)
+    {
+        PlayerDefense d = PlayerDefense.Ensure();
+        if (d == null) return;
+        d.SetBonus("DEV", amount == 0 ? 0 : d.GetBonus("DEV") + amount);
+        Debug.Log($"[DEV] 방어력 {d.Defense} (피해 -{Mathf.RoundToInt(d.Reduction * 100f)}%)");
+    }
+
+    private void AddArmor(int count)
+    {
+        PlayerEquipment e = PlayerEquipment.Ensure();
+        if (e == null) return;
+        for (int i = 0; i < count; i++) e.AddRandom();
+    }
+
     private void ToggleEndless()
     {
         BossDirector d = FindAnyObjectByType<BossDirector>();

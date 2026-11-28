@@ -104,7 +104,9 @@ public class SecondJobSystem : MonoBehaviour
         Instance = this;
         progression = GetComponent<PlayerProgression>();
         health = GetComponent<PlayerHealth>();
+        FirstJobSkills.Ensure(gameObject); // 1차 궁수 X(부채꼴 연사)·C(단검 투척)를 없으면 붙임
         AutoFillLists();
+        disableOnAdvance = FirstJobSkills.Merge(gameObject, disableOnAdvance); // 1차 스킬도 2차가 되면 꺼지도록
 
         // 2차 스킬은 전직 전까지 꺼둡니다.
         foreach (SecondJob job in jobs)
@@ -140,6 +142,7 @@ public class SecondJobSystem : MonoBehaviour
                 deathHandled = true;
                 SetEnabled(Current.enableSkills, false);
             }
+            SetEnabled(disableOnAdvance, false);
             return;
         }
 
@@ -152,6 +155,11 @@ public class SecondJobSystem : MonoBehaviour
                 SetEnabled(Current.enableSkills, true);
             return;
         }
+
+        // 2차 전직 전: 팀 JobAttackController가 궁수 공격 목록을 통째로 켜도
+        //   2차 스킬(Z·X·C·회피 사격)은 꺼 두고, 1차 궁수일 때만 1차 스킬(관통 화살)을 켬
+        foreach (SecondJob job in jobs) SetEnabled(job.enableSkills, false);
+        SetEnabled(disableOnAdvance, progression != null && progression.CurrentJob == requiredFirstJob);
 
         // 처음 조건을 만족하면 한 번 물어봄. "나중에"를 누르면 화면의 버튼으로 다시 열 수 있음
         if (!IsChoosing && !promptShown && CanAdvance())

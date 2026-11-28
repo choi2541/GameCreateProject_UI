@@ -51,9 +51,9 @@ public static class GameUIBuilder
     private static readonly string[][] SlotKeywords =
     {
         new[] { "Dash" },
-        new[] { "Piercing" },
-        new string[0],
-        new string[0],
+        new[] { "Piercing", "ArcherVolley" },
+        new[] { "ArrowRain" },
+        new[] { "CrystalArrow" },
     };
     private static readonly string[] SlotFallbackKeys = { "SHIFT", "Z", "X", "C" };
 
@@ -191,6 +191,29 @@ public static class GameUIBuilder
         Debug.Log($"[GameUIBuilder] 시작 화면 씬 생성 완료: {MenuScenePath} → 시작하면 '{gameName}' 씬으로 이동합니다.");
     }
 
+    public static void CreateWoodMainMenu(string gamePath) {
+        LoadAssets(); EnsureFolder("Assets/Scenes");
+        Scene menu = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var camera = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+        camera.tag = "MainCamera"; camera.transform.position = new Vector3(0,0,-10);
+        camera.GetComponent<Camera>().backgroundColor = new Color(0.08f,0.12f,0.07f);
+        EnsureEventSystem(); var canvas = CreateCanvas(); canvas.name = "MainMenuCanvas";
+        BuildMainMenu(canvas, System.IO.Path.GetFileNameWithoutExtension(gamePath));
+        // Reuse the existing settings builder, then transfer its references to the menu.
+        var bridge = canvas.AddComponent<GameHUD>(); var hs = new SerializedObject(bridge);
+        BuildSettings(canvas, hs); hs.ApplyModifiedPropertiesWithoutUndo();
+        var menuUI = canvas.GetComponent<MainMenuUI>(); var ms = new SerializedObject(menuUI);
+        Set(ms, "settingsPanel", hs.FindProperty("settingsPanel").objectReferenceValue);
+        Set(ms, "settingsBackButton", hs.FindProperty("settingsBackButton").objectReferenceValue);
+        var buttons = canvas.transform.Find("Buttons");
+        var settings = MakeButton("SettingsButton", buttons, "SETTINGS", ButtonColor, rounded, TopCenter, TopCenter, Vector2.zero, new Vector2(440,90),36);
+        settings.transform.SetSiblingIndex(1); Set(ms,"settingsButton",settings); ms.ApplyModifiedPropertiesWithoutUndo();
+        Object.DestroyImmediate(bridge);
+        canvas.transform.Find("Buttons/ContinueButton").gameObject.SetActive(false);
+        canvas.AddComponent<GameUIFont>(); canvas.AddComponent<AudioVolumeController>(); canvas.AddComponent<ScreenModeController>();
+        EditorSceneManager.SaveScene(menu, MenuScenePath);
+    }
+
     private static void BuildMainMenu(GameObject canvasObject, string gameSceneName)
     {
         Transform root = canvasObject.transform;
@@ -315,12 +338,12 @@ public static class GameUIBuilder
 
         // 레벨, 스탯 포인트 알림, 전직 버튼 (체력 바 아래)
         Text levelText = Label("LevelText", hud, "Lv. 1", 30, AccentColor, TextAnchor.MiddleLeft,
-            TopLeft, TopLeft, new Vector2(34f, -80f), new Vector2(120f, 40f), true);
+            TopLeft, TopLeft, new Vector2(130f, -80f), new Vector2(120f, 40f), true);
         Text statHint = Label("StatHint", hud, "STAT +0  [TAB]", 22, ExpColor, TextAnchor.MiddleLeft,
-            TopLeft, MiddleLeft, new Vector2(34f, -140f), new Vector2(300f, 32f), true);
+            TopLeft, MiddleLeft, new Vector2(130f, -140f), new Vector2(300f, 32f), true);
         statHint.gameObject.SetActive(false);
         Button jobButton = MakeButton("JobButton", hud, "CHOOSE JOB", GoodColor, rounded,
-            TopLeft, TopLeft, new Vector2(150f, -80f), new Vector2(200f, 40f), 20);
+            TopLeft, TopLeft, new Vector2(246f, -80f), new Vector2(200f, 40f), 20);
         jobButton.gameObject.SetActive(false);
 
         // 생존 시간 (상단 중앙)
@@ -349,6 +372,7 @@ public static class GameUIBuilder
             BuildSkillSlot(skillBar, i, new Vector2(x, 0f), skill, SlotKeywords[i], SlotFallbackKeys[i], i == 0);
         }
 
+        BuildPotionSlot(hpTrack, so);
         Set(so, "hpFill", hpFill);
         Set(so, "hpText", hpText);
         Set(so, "expFill", expFill);
@@ -359,6 +383,23 @@ public static class GameUIBuilder
         Set(so, "timeText", timeText);
         Set(so, "killText", killText);
         Set(so, "pauseButton", pauseButton);
+    }
+
+    public static void BuildPotionSlot(RectTransform hpTrack, SerializedObject hud)
+    {
+        // The slot is authored into the scene so it is visible on the first frame.
+        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        var slot = Anchored("PotionSlot", hpTrack, Vector2.zero, TopLeft,
+            new Vector2(0f, -8f), new Vector2(84f, 84f));
+        Img(slot, AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/Generated/UI_Circle.png"), new Color(.11f,.12f,.15f,.95f));
+        Img(Anchored("Ring", slot, Center, Center, Vector2.zero, Vector2.one * 94f),
+            AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/PixelUI/HUD/ui_skill_slot_normal.png"), Color.white);
+        Img(Anchored("Bottle", slot, Center, Center, Vector2.zero, Vector2.one * 53f),
+            AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/PotionIcon.png"), Color.white).preserveAspect = true;
+        Set(hud, "potionCountText", Label("Count", slot, "0", 22, Color.white, TextAnchor.MiddleCenter,
+            Center, Center, new Vector2(20f,-19f), new Vector2(80f,30f), true));
+        Set(hud, "potionKeyText", Label("Key", slot, "1", 18, Color.white, TextAnchor.MiddleCenter,
+            Center, Center, new Vector2(0f,-49f), new Vector2(80f,30f), true));
     }
 
     private static void BuildSkillSlot(Transform parent, int index, Vector2 position, MonoBehaviour skill,
@@ -387,6 +428,7 @@ public static class GameUIBuilder
         SetStrings(so, "autoBindKeywords", keywords);
         so.FindProperty("fallbackKeyLabel").stringValue = fallbackKey;
         so.FindProperty("showAfterJob").boolValue = showAfterJob;
+        so.FindProperty("hideWhenUnavailable").boolValue = false;
         Set(so, "background", background);
         Set(so, "icon", icon);
         Set(so, "cooldownOverlay", overlay);
@@ -652,6 +694,18 @@ public static class GameUIBuilder
     }
 
     // ───────────────────────── 증강 선택 (카드 3장) ─────────────────────────
+
+    // 증강 선택 창이 씬에 없으면(병합 때 빠진 씬) 게임 UI 캔버스에 다시 만듦. 이미 있으면 그대로 둠.
+    public static bool EnsureAugmentPanel()
+    {
+        if (Object.FindAnyObjectByType<AugmentSystem>(FindObjectsInactive.Include) != null) return false;
+        GameHUD hud = Object.FindAnyObjectByType<GameHUD>(FindObjectsInactive.Include);
+        if (hud == null) return false;
+        LoadAssets();
+        BuildAugmentPanel(hud.gameObject);
+        EditorSceneManager.MarkSceneDirty(hud.gameObject.scene);
+        return true;
+    }
 
     private static void BuildAugmentPanel(GameObject canvasObject)
     {

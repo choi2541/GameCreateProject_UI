@@ -23,6 +23,10 @@ public abstract class ArcherSkillBase : MonoBehaviour, ISkillCooldown
     [SerializeField] protected AudioClip hitSound;
     [SerializeField, Range(0f, 1f)] protected float hitVolume = 0.6f;
 
+    [Tooltip("하단 스킬 칸 아이콘 (팀장님 Ver 1.0)")]
+    [SerializeField] private Sprite skillIcon;
+    public Sprite SkillIcon => skillIcon;
+
     private float nextCastTime;
     private Vector2 lastMoveDirection = Vector2.right;
 
@@ -45,17 +49,39 @@ public abstract class ArcherSkillBase : MonoBehaviour, ISkillCooldown
 
         if (Time.timeScale <= 0f || Time.time < nextCastTime)
             return;
-        if (!Input.GetKeyDown(key))
+        if (!KeyBindings.SkillDown(key)) // 설정에서 바꾼 키로 (팀장님 키 방식)
             return;
         // Ctrl+X / Ctrl+C 는 4차 스킬용이라 일반 스킬은 나가지 않음
         if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
             return;
+        CastAndStartCooldown();
+    }
+
+    private void CastAndStartCooldown()
+    {
         if (Cast())
         {
             nextCastTime = Time.time + SkillModifiers.Cooldown(cooldown);
             SkillSound.Play(castSound, castVolume);
             NotifyCast(this);
         }
+    }
+
+    // 게임 중에 코드로 붙인 스킬의 키·쿨타임을 정하고, 화살 그림·소리 등은 다른 스킬(like)에서 가져옴
+    public void Setup(KeyCode newKey, float newCooldown, ArcherSkillBase like, Sprite icon = null)
+    {
+        key = newKey;
+        cooldown = Mathf.Max(0.05f, newCooldown);
+        skillIcon = icon; // 하단 스킬 칸 아이콘
+        if (like == null) return;
+        enemyContainer = like.enemyContainer;
+        arrowSprite = like.arrowSprite;
+        arrowColor = like.arrowColor;
+        aimRange = like.aimRange;
+        castSound = like.castSound;
+        castVolume = like.castVolume;
+        hitSound = like.hitSound;
+        hitVolume = like.hitVolume;
     }
 
     // 발동에 성공하면 true (쿨타임 시작)

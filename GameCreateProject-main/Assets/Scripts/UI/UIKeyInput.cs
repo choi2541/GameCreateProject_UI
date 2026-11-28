@@ -16,7 +16,6 @@ public static class UIKeyInput
         }
     }
 
-    // 캐릭터 창 키 (기본 Tab, 설정 > KEY SETTINGS에서 변경 가능)
     public static bool TabDown
     {
         get
@@ -25,7 +24,7 @@ public static class UIKeyInput
             var k = UnityEngine.InputSystem.Keyboard.current;
             return k != null && k.tabKey.wasPressedThisFrame;
 #else
-            return Input.GetKeyDown(KeyBindings.Get(GameAction.Character));
+            return KeyBindings.Down(GameAction.Character);
 #endif
         }
     }
@@ -38,7 +37,7 @@ public static class UIKeyInput
             var k = UnityEngine.InputSystem.Keyboard.current;
             return k != null && k.tabKey.isPressed;
 #else
-            return Input.GetKey(KeyBindings.Get(GameAction.Character));
+            return KeyBindings.Held(GameAction.Character);
 #endif
         }
     }

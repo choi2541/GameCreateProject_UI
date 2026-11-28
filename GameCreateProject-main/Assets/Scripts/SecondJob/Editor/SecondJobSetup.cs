@@ -12,25 +12,26 @@ public static class SecondJobSetup
     {
         if (EditorApplication.isPlaying)
         {
-            EditorUtility.DisplayDialog("Game UI", "플레이 모드를 끈 상태에서 실행해주세요.", "확인");
+            SetupNotice.Show("Game UI", "플레이 모드를 끈 상태에서 실행해주세요.");
             return;
         }
 
         PlayerHealth player = Object.FindAnyObjectByType<PlayerHealth>(FindObjectsInactive.Include);
         if (player == null)
         {
-            EditorUtility.DisplayDialog("Game UI", "씬에서 Player(PlayerHealth)를 찾지 못했습니다.", "확인");
+            SetupNotice.Show("Game UI", "씬에서 Player(PlayerHealth)를 찾지 못했습니다.");
             return;
         }
         GameObject go = player.gameObject;
         if (go.GetComponent<PlayerMovement>() == null || go.GetComponentInChildren<PlayerDash>(true) != null)
         {
-            EditorUtility.DisplayDialog("2차 궁수 설정", "PlayerMovement가 필요합니다. 기존 PlayerDash가 붙어 있다면 해당 컴포넌트만 제거한 뒤 다시 실행해주세요. Shift는 PlayerMovement만 담당합니다.", "확인");
+            SetupNotice.Show("2차 궁수 설정", "PlayerMovement가 필요합니다. 기존 PlayerDash가 붙어 있다면 해당 컴포넌트만 제거한 뒤 다시 실행해주세요. Shift는 PlayerMovement만 담당합니다.");
             return;
         }
 
-        // 기존 관통탄 스킬에서 화살 이미지와 적 컨테이너를 가져옵니다.
+        // 1차 궁수 Z = 관통 화살. 씬에서 빠져 있으면(팀장님 Ver 0.9 씬) 다시 붙이고 예전 값으로 맞춥니다.
         PiercingProjectileSkill piercing = go.GetComponentInChildren<PiercingProjectileSkill>(true);
+        if (piercing == null) piercing = RestorePiercing(go);
         Sprite arrow = null;
         Object enemyContainer = null;
         if (piercing != null)
@@ -40,6 +41,14 @@ public static class SecondJobSetup
             SpriteRenderer sr = prefab != null ? prefab.GetComponentInChildren<SpriteRenderer>(true) : null;
             arrow = sr != null ? sr.sprite : null;
             enemyContainer = p.FindProperty("enemyContainer")?.objectReferenceValue;
+        }
+        // 이미 붙어 있는 2차 스킬의 화살 그림·적 목록이 있으면 그걸 우선 (팀장님 씬 설정 유지)
+        ArcherVolleySkill oldVolley = go.GetComponent<ArcherVolleySkill>();
+        if (oldVolley != null)
+        {
+            SerializedObject v = new SerializedObject(oldVolley);
+            if (v.FindProperty("arrowSprite").objectReferenceValue is Sprite vs) arrow = vs;
+            if (v.FindProperty("enemyContainer").objectReferenceValue != null) enemyContainer = v.FindProperty("enemyContainer").objectReferenceValue;
         }
 
         EvasiveShotSkill evasion = Ensure<EvasiveShotSkill>(go);
@@ -92,7 +101,40 @@ public static class SecondJobSetup
         Selection.activeGameObject = go;
         Debug.Log("[SecondJobSetup] 30레벨 2차 궁수와 Z/X/C/회피 사격을 연결하고 씬을 저장했습니다. 기존 충전 대쉬는 유지됩니다."
             + (arrow == null ? " (화살 이미지를 못 찾아 임시 화살 모양 사용)" : ""), go);
-        EditorUtility.DisplayDialog("Game UI", "2차 전직을 설정하고 씬을 저장했어요.\n(2차: 궁수 1차 전직 후 Lv30)", "확인");
+        SetupNotice.Show("Game UI", "2차 전직을 설정하고 씬을 저장했어요.\n(2차: 궁수 1차 전직 후 Lv30)");
+    }
+
+    // 관통 화살(1차 Z)을 Player에 다시 붙임: 연결은 궁수 기본 공격(AutoProjectileAttack)에서 가져오고, 숫자는 예전 씬 값
+    private const string PiercingPrefabGuid = "1c6ce91d606990c40a5cdb23bb239342"; // Perfeb/MovingBullet.prefab
+    private const string BowSoundGuid = "0bb18ccd0ed5f0f459150f0690654387";       // Audio/활 공격음.wav
+    private static PiercingProjectileSkill RestorePiercing(GameObject go)
+    {
+        AutoProjectileAttack auto = go.GetComponentInChildren<AutoProjectileAttack>(true);
+        if (auto == null) return null;
+        PiercingProjectileSkill piercing = Undo.AddComponent<PiercingProjectileSkill>(auto.gameObject);
+        SerializedObject from = new SerializedObject(auto), to = new SerializedObject(piercing);
+        to.FindProperty("enemyContainer").objectReferenceValue = from.FindProperty("enemyContainer").objectReferenceValue;
+        to.FindProperty("gameCamera").objectReferenceValue = from.FindProperty("gameCamera").objectReferenceValue;
+        to.FindProperty("obstacleLayers").intValue = from.FindProperty("obstacleLayers").intValue;
+        Object prefab = AssetDatabase.LoadAssetAtPath<MovingProjectile>(AssetDatabase.GUIDToAssetPath(PiercingPrefabGuid));
+        to.FindProperty("projectilePrefab").objectReferenceValue = prefab != null ? prefab : from.FindProperty("projectilePrefab").objectReferenceValue;
+        to.FindProperty("cooldown").floatValue = 5f;
+        to.FindProperty("attackRange").floatValue = 8f;
+        to.FindProperty("damage").intValue = 10;
+        to.FindProperty("projectileSpeed").floatValue = 12f;
+        to.FindProperty("projectileRadius").floatValue = 0.06f;
+        to.FindProperty("skillKey").intValue = (int)KeyCode.Z;
+        to.FindProperty("showCooldown").boolValue = false;
+        AudioClip sound = AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(BowSoundGuid));
+        if (sound != null)
+        {
+            to.FindProperty("shotSound").objectReferenceValue = sound;
+            to.FindProperty("shotVolume").floatValue = 0.05f;
+        }
+        to.ApplyModifiedProperties();
+        piercing.enabled = false; // 1차 궁수가 되면 SecondJobSystem이 켬
+        Debug.Log("[SecondJobSetup] 1차 궁수 Z(관통 화살)를 다시 붙였어요.", piercing);
+        return piercing;
     }
 
     private static T Ensure<T>(GameObject go) where T : Component

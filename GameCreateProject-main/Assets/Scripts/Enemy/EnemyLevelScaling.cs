@@ -46,7 +46,7 @@ public class EnemyLevelScaling : MonoBehaviour
     [SerializeField, Min(0)] private int contactDamageEveryLevels = 15;
 
     [Header("적 모습")]
-    [SerializeField] private bool useSkins = true;
+    [SerializeField] private bool useSkins = false; // 몹 모습은 팀장님 EnemyAppearance(슬라임·버섯 5색)가 맡음
     [Tooltip("이 레벨마다 색(강함 단계)이 바뀜: 초록 → 파랑 → 보라 → 빨강 → 금색")]
     [SerializeField, Min(1)] private int levelsPerTier = 25;
     [Tooltip("원래 동그라미보다 몇 배 크게 그릴지")]
@@ -175,7 +175,7 @@ public class EnemyLevelScaling : MonoBehaviour
             seen.Add(e);
             if (e.GetComponent<BossController>() != null || e.GetComponent<BossHitProxy>() != null) continue; // 보스는 따로
             Strengthen(e, level);
-            if (useSkins) Dress(e);
+            if (useSkins && e.GetComponent<EnemyAppearance>() == null) Dress(e);
         }
 
         if (Time.unscaledTime >= nextCleanup)
@@ -232,6 +232,9 @@ public class EnemyLevelScaling : MonoBehaviour
             if (player == null) return;
             baseContactDamage = (int)contactField.GetValue(player);
         }
+        // 방어력(PlayerDefense)이 있으면 그쪽이 접촉 피해 숫자를 관리함 → 추가 피해만 알려 줌
+        PlayerDefense defense = PlayerDefense.Instance;
+        if (defense != null) { defense.ContactBonus = ContactBonus; return; }
         int want = baseContactDamage + ContactBonus;
         if ((int)contactField.GetValue(player) != want) contactField.SetValue(player, want);
     }

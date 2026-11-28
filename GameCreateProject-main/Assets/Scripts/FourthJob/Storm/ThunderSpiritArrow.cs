@@ -87,6 +87,7 @@ public class ThunderSpiritArrow : FourthJobSkill
 
         // 2) 명중 폭발 (그림이 있으면 그림, 없으면 원)
         PlayImpact();
+        ScreenShake.Add(0.18f, 0.22f);
         if (!SkillFx.Anim(HitFx, pos, hitSize, 0.5f, 0f, 64))
         {
             SkillFx.Burst(pos, 0.5f, 3.2f, new Color(1f, 0.95f, 0.6f, 0.9f), 0.3f);

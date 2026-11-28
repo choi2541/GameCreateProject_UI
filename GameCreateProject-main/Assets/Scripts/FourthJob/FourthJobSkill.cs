@@ -15,6 +15,10 @@ public abstract class FourthJobSkill : MonoBehaviour, IFourthJobSkill
     [SerializeField, Range(1, 5)] protected int maxCharges = 3;
     [Tooltip("1칸이 차는 시간(초)")]
     [SerializeField, Min(1f)] protected float chargeSeconds = 20f;
+    [Tooltip("몹 1마리 잡을 때마다 1칸의 몇 %가 차는지 (시간 충전과 같이)")]
+    [SerializeField, Range(0f, 50f)] protected float killChargePercent = 1f;
+    [Tooltip("보스를 잡으면 1칸의 몇 %가 차는지")]
+    [SerializeField, Range(0f, 300f)] protected float bossChargePercent = 50f;
     [Tooltip("Resources/CutIn/ 안의 컷인 이름")]
     [SerializeField] protected string cutInId = "storm_ascent";
     [Tooltip("컷인 동안 게임 속도 (0.2 = 5배 느리게)")]
@@ -41,15 +45,21 @@ public abstract class FourthJobSkill : MonoBehaviour, IFourthJobSkill
     public abstract ArcherBranch Branch { get; }
     public abstract string DisplayName { get; }
     public abstract string Description { get; }
-    public string KeyText => "Ctrl+" + SkillSlotUI.PrettyKey(key.ToString());
+    // 지금 설정된 키 글자 (키 설정에서 바꾸면 같이 바뀜)
+    public string BoundKeyText => KeyBindings.Pretty(KeyBindings.ActionForDefault(key, out GameAction a) ? KeyBindings.Get(a) : key);
+    public string KeyText => "Ctrl+" + BoundKeyText;
     public Sprite Icon
     {
         get
         {
+            Sprite own = SkillIcons.ForType(GetType().Name); // 받은 4차 아이콘이 있으면 그걸로
+            if (own != null) return own;
             if (icon == null) icon = SkillCutIn.Icon(cutInId);
             return icon;
         }
     }
+
+    protected virtual string CurrentCutIn => cutInId;
 
     public int MaxCharges => maxCharges;
     public int Charges { get; private set; }
@@ -62,6 +72,7 @@ public abstract class FourthJobSkill : MonoBehaviour, IFourthJobSkill
     protected PlayerHealth Player { get; private set; }
 
     private float chargeTimer;
+    private int seenKills, seenBosses;
 
     // 메모리 절약용 재사용 목록 (스킬마다 하나. yield를 넘어 쓸 때는 복사해서 쓰세요)
     private readonly List<EnemyHealth> screenBuffer = new List<EnemyHealth>(128);
@@ -88,6 +99,9 @@ public abstract class FourthJobSkill : MonoBehaviour, IFourthJobSkill
     {
         Charges = maxCharges; // 전직하면 가득 찬 상태로 시작
         chargeTimer = 0f;
+        FourthKillCounter.Hook();
+        seenKills = FourthKillCounter.Kills;
+        seenBosses = FourthKillCounter.Bosses;
         FourthJobHUD.Ensure();
         SkillCutIn.Keep(cutInId); // 그림 미리 불러 두고 계속 들고 있음 (쓸 때 멈칫·잘림 방지)
     }
@@ -106,16 +120,25 @@ public abstract class FourthJobSkill : MonoBehaviour, IFourthJobSkill
         if (!Busy && slowedValue > 0f && Mathf.Approximately(Time.timeScale, slowedValue))
             RestoreTime();
 
+        // 처치로도 충전 (시간 + 처치)
+        FourthKillCounter.Hook();
+        int newKills = FourthKillCounter.Kills - seenKills;
+        int newBosses = FourthKillCounter.Bosses - seenBosses;
+        seenKills = FourthKillCounter.Kills;
+        seenBosses = FourthKillCounter.Bosses;
+
         if (Charges < maxCharges)
         {
-            chargeTimer += Time.deltaTime;
             float need = SkillModifiers.Cooldown(chargeSeconds);
-            if (chargeTimer >= need) { chargeTimer -= need; Charges++; }
+            chargeTimer += Time.deltaTime;
+            chargeTimer += need * (newKills * killChargePercent + newBosses * bossChargePercent) / 100f;
+            while (chargeTimer >= need && Charges < maxCharges) { chargeTimer -= need; Charges++; }
+            if (Charges >= maxCharges) chargeTimer = 0f;
         }
         else chargeTimer = 0f;
 
         bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-        if (ctrl && Input.GetKeyDown(key))
+        if (ctrl && KeyBindings.SkillDown(key))
             TryActivate();
     }
 
@@ -137,7 +160,8 @@ public abstract class FourthJobSkill : MonoBehaviour, IFourthJobSkill
         Busy = true;
         SkillSound.Play(voiceLine, voiceVolume);
         SkillSound.Play(cutInSound, cutInVolume);
-        float length = SkillCutIn.Play(cutInId) ? SkillCutIn.Duration(cutInId) : 0f;
+        string cut = CurrentCutIn; // 상태에 따라 다른 컷인 (예: 마검사 각성 중 정령왕 강림)
+        float length = !string.IsNullOrEmpty(cut) && SkillCutIn.Play(cut) ? SkillCutIn.Duration(cut) : 0f;
         if (length > 0f)
         {
             JobTierUtil.Invincible(Player, length + 0.6f);
@@ -165,4 +189,29 @@ public abstract class FourthJobSkill : MonoBehaviour, IFourthJobSkill
 
     // 컷인이 끝난 뒤 실제 스킬
     protected abstract IEnumerator Execute();
+}
+
+
+// 4차 처치 충전용: 몹·보스 처치 수를 세어 둠 (팀 GameSession.KillRegistered / BossController.AnyDied)
+public static class FourthKillCounter
+{
+    public static int Kills { get; private set; }
+    public static int Bosses { get; private set; }
+    private static GameSession hooked;
+    private static bool bossHooked;
+
+    public static void Hook()
+    {
+        GameSession s = GameSession.Instance;
+        if (s != null && !ReferenceEquals(s, hooked))
+        {
+            if (!ReferenceEquals(hooked, null)) hooked.KillRegistered -= OnKill;
+            hooked = s;
+            s.KillRegistered += OnKill;
+        }
+        if (!bossHooked) { BossController.AnyDied += OnBoss; bossHooked = true; }
+    }
+
+    private static void OnKill() { Kills++; }
+    private static void OnBoss(BossController b) { Bosses++; }
 }

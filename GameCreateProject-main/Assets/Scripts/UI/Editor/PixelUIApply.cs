@@ -155,6 +155,38 @@ public static class PixelUIApply
     [MenuItem("Tools/Game UI/Pixel UI - Apply (Stone)")]
     private static void ApplyStone() => Run(Stone);
 
+    // HUD·창 배치는 건드리지 않고, 게임 중에 만들어지는 창(2·3·4차 전직 창, 클리어 화면)이 쓸 그림만 넣음.
+    // 팀장님이 나무 UI를 이미 적용해 둔 씬(Apply Wood UI Merge)에서는 이 메뉴를 쓰세요.
+    [MenuItem("Tools/Game UI/Pixel UI - 전직·결과 창 그림만 넣기 (HUD는 그대로)")]
+    private static void ApplyExtrasMenu()
+    {
+        if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Pixel UI", "플레이를 끄고 눌러 주세요.", "확인"); return; }
+        int n = ApplyExtrasToOpenScene();
+        if (n > 0) EditorSceneManager.SaveOpenScenes();
+        EditorUtility.DisplayDialog("Pixel UI", n > 0 ? "전직 창 테두리와 결과 창 그림을 넣고 씬을 저장했어요." : "게임 씬의 HUD를 못 찾았어요. 게임 씬을 열고 다시 눌러 주세요.", "확인");
+    }
+
+    // 열린 씬의 HUD에 그림만 채움 (돌려주는 값 = 채운 HUD 수)
+    public static int ApplyExtrasToOpenScene()
+    {
+        theme = Wood;
+        body.Clear(); plank.Clear();
+        FindImages();
+        string T = theme.Name;
+        Sprite normal = S(T, "ui_button_normal"), green = S(T, "ui_button_green"), red = S(T, "ui_button_red"),
+               disabled = S(T, "ui_button_disabled"), title = S(T, "ui_title_board"), panel = S(T, "ui_panel"), frame = S(T, "ui_inner_frame");
+        int count = 0;
+        foreach (RectTransform hud in Object.FindObjectsByType<RectTransform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (hud.name == "HUD" && hud.Find("HpBar") != null && hud.gameObject.scene.IsValid())
+            {
+                SetupJobFrames(hud, normal, green, disabled);
+                SetupResultSprites(hud, red, panel, frame, title);
+                EditorSceneManager.MarkSceneDirty(hud.gameObject.scene);
+                count++;
+            }
+        return count;
+    }
+
     private static Theme theme;
     private static Dictionary<string, string> paths;      // "Wood/ui_panel" → 파일 경로
     private static readonly Dictionary<Sprite, Vector4> body = new Dictionary<Sprite, Vector4>();
@@ -355,6 +387,7 @@ public static class PixelUIApply
                 count += SkinHud(hud);
                 count += SetupJobWindow(hud, panel, frame, title, green, red, disabled);
                 count += SetupJobFrames(hud, normal, green, disabled);
+                SetupResultSprites(hud, red, panel, frame, title);
             }
 
         return count;
@@ -606,6 +639,23 @@ public static class PixelUIApply
         holder.buttonDisabled = disabled; holder.buttonDisabledInset = BodyOf(disabled);
         EditorUtility.SetDirty(holder);
         return found > 0 ? 1 : 0;
+    }
+
+    // 게임 중에 만들어지는 결과 창(스테이지 클리어)이 쓸 그림
+    private static void SetupResultSprites(RectTransform hud, Sprite red, Sprite panel, Sprite frame, Sprite title)
+    {
+        PixelUISprites holder = GetOrAdd<PixelUISprites>(hud.gameObject);
+        holder.buttonRed = red; holder.buttonRedInset = BodyOf(red);
+        holder.panel = panel;
+        holder.panelTiled = theme.PanelTiled;
+        holder.panelMultiplier = panel != null ? theme.PanelBorderPx * K(panel) / Mathf.Max(1f, theme.PanelBorderOnScreen) : 1f;
+        holder.innerFrame = frame;
+        holder.frameMultiplier = frame != null ? theme.FrameBorderPx * K(frame) / Mathf.Max(1f, theme.FrameBorderOnScreen) : 1f;
+        holder.titleBoard = title;
+        holder.titlePlank = PlankOf(title);
+        holder.titleColor = theme.TitleColor;
+        holder.subtitleColor = theme.SubtitleColor;
+        EditorUtility.SetDirty(holder);
     }
 
     // ───────── 게임 화면 HUD ─────────

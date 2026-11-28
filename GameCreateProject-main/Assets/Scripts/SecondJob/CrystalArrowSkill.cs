@@ -15,6 +15,9 @@ public class CrystalArrowSkill : ArcherSkillBase, ISecondJobSkill
     private static readonly Color ThornColor = new Color(0.55f, 0.9f, 0.35f);   // 그림이 없을 때 화살 색
     private static readonly Color RootTint = new Color(0.55f, 1f, 0.45f);      // 속박된 적 색
 
+    [Tooltip("켜면 덩굴이 가장 많은 적을 덮는 방향을 고름 / 끄면 가장 가까운 적")]
+    [SerializeField] private bool preferMultipleTargets = true;
+    private const float HitRadius = 0.6f;
     [Header("씨앗 화살")]
     [SerializeField, Min(1)] private int hitDamage = 25;
     [SerializeField, Min(1f)] private float speed = 11f;
@@ -53,9 +56,12 @@ public class CrystalArrowSkill : ArcherSkillBase, ISecondJobSkill
 
     protected override bool Cast()
     {
-        Vector2 aim = AimDirection();
+        Vector2 aim = preferMultipleTargets
+            ? SkillTargeting.Explosion(Enemies, Origin, aimRange, range, HitRadius, explosionRadius, LastMoveDirection).Aim
+            : AimDirection();
+        GetComponentInParent<PlayerAttackVisual>()?.PlayAttack(aim);
         SkillProjectile arrow = SkillProjectile.Spawn(arrowSprite, ThornColor, Origin, aim,
-            speed, range, SkillModifiers.Damage(hitDamage), 0.6f, false, true, Enemies, arrowScale, 62);
+            speed, range, SkillModifiers.Damage(hitDamage), HitRadius, false, true, Enemies, arrowScale, 62);
         arrow.UseFrames("thorn_arrow", 12f).UseHitFx(null, 0f);
         arrow.OnHit = (projectile, point, enemy) => Explode(point, enemy, projectile);
 

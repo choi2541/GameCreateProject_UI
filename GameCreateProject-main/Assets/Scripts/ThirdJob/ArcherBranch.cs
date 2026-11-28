@@ -31,6 +31,7 @@ public static class JobTierUtil
     public static float StrDamagePerPoint = 2f;
     // 그림자 궁수 패시브(암살자의 눈): 치명타 확률 / 표식 붙은 적 추가 확률 / 치명타 배율
     public static float CritChance = 0.2f, CritChanceMarked = 0.2f, CritMultiplier = 2f;
+    public static event System.Action Crit; // 치명타가 터지면 (장비 세트용)
 
     // 갈래별 피해 (3차부터 계수 적용)
     //   폭풍 = AP 계수 : 기본 피해 × (1 + 스킬 피해력 보너스 × 계수)
@@ -52,7 +53,10 @@ public static class JobTierUtil
         {
             float chance = CritChance + (target != null && ShadowMark.Has(target) ? CritChanceMarked : 0f);
             if (Random.value < chance)
+            {
                 value *= CritMultiplier;
+                Crit?.Invoke();
+            }
         }
         return Mathf.Max(1, Mathf.RoundToInt(value));
     }
@@ -118,16 +122,15 @@ public static class JobTierUtil
         push.Begin(velocity, seconds);
     }
 
-    // 적을 한 지점으로 끌어당김 (회오리)
+    // 적을 한 지점으로 빨아들임 (회오리). 빨려드는 동안 적은 스스로 못 걸음 → 플레이어 쪽으로 빠져나가지 못함
     public static void Pull(EnemyHealth enemy, Vector2 center, float speed)
     {
-        if (enemy == null || IsBoss(enemy))
+        if (enemy == null || enemy.IsDead || IsBoss(enemy))
             return;
-        Vector2 pos = enemy.transform.position;
-        Vector2 to = Vector2.MoveTowards(pos, center, speed * Time.deltaTime);
-        Rigidbody2D body = enemy.GetComponent<Rigidbody2D>();
-        if (body != null) body.position = to;
-        enemy.transform.position = to;
+        EnemySuction s = enemy.GetComponent<EnemySuction>();
+        if (s == null)
+            s = enemy.gameObject.AddComponent<EnemySuction>();
+        s.Refresh(center, speed);
     }
 
     // ───────── 대쉬 (벽 판정 포함) ─────────
@@ -323,6 +326,55 @@ public class EnemyPush : MonoBehaviour
         if (remaining <= 0f)
         {
             if (movement != null && GetComponent<SkillStun>() == null) movement.enabled = true;
+            enabled = false;
+        }
+    }
+}
+
+// 회오리에 빨려드는 중 (EnemyMovement를 잠깐 끔). 회오리가 매 프레임 Refresh → 끊기면 다시 걸어감
+public class EnemySuction : MonoBehaviour
+{
+    private const float Linger = 0.12f;      // Refresh가 끊긴 뒤 풀려나기까지
+    private const float CoreRadius = 0.45f;  // 가운데에서는 한 점에 겹치지 않고 빙글빙글 돎
+    private const float SwirlSpeed = 2.2f;
+
+    private EnemyMovement movement;
+    private Rigidbody2D body;
+    private Vector2 center;
+    private float speed, remaining;
+
+    public void Refresh(Vector2 c, float s)
+    {
+        if (movement == null) movement = GetComponent<EnemyMovement>();
+        if (body == null) body = GetComponent<Rigidbody2D>();
+        center = c;
+        speed = s;
+        remaining = Linger;
+        if (movement != null) movement.enabled = false;
+        enabled = true;
+    }
+
+    private void Update()
+    {
+        float dt = Time.deltaTime;
+        Vector2 pos = transform.position;
+        Vector2 to = center - pos;
+        float d = to.magnitude;
+        if (d > 0.001f)
+        {
+            Vector2 dir = to / d;
+            Vector2 side = new Vector2(-dir.y, dir.x);
+            float inward = d > CoreRadius ? speed * (1f + 1.2f / Mathf.Max(0.6f, d)) : 0f; // 가까울수록 더 세게
+            pos += (dir * Mathf.Min(inward * dt, Mathf.Max(0f, d - CoreRadius)) + side * SwirlSpeed * dt);
+        }
+        if (body != null) { body.linearVelocity = Vector2.zero; body.position = pos; }
+        transform.position = pos;
+
+        remaining -= dt;
+        if (remaining <= 0f)
+        {
+            EnemyPush push = GetComponent<EnemyPush>();
+            if (movement != null && GetComponent<SkillStun>() == null && (push == null || !push.enabled)) movement.enabled = true;
             enabled = false;
         }
     }

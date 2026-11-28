@@ -51,6 +51,8 @@ public class JobSelectWindow : MonoBehaviour
     {
         progression = PlayerProgression.Instance != null ? PlayerProgression.Instance : FindAnyObjectByType<PlayerProgression>();
         if (progression == null) { enabled = false; return; }
+        warriorUnlocked = true; // 기사 완성 (Knight 폴더)
+        warriorName = "기사";
         Build();
         progression.Changed += Refresh;
         Refresh();
@@ -104,7 +106,7 @@ public class JobSelectWindow : MonoBehaviour
     private void Confirm()
     {
         if (selected == PlayerJob.None) return;
-        progression.ConfirmJob(selected);
+        JobChoice.Confirm(progression, selected); // 기사도 전직되게
     }
 
     private static bool ConfirmDown()

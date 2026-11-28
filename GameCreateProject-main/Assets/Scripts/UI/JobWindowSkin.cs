@@ -38,13 +38,19 @@ public static class JobWindowSkin
     }
 
     // 버튼을 테마 버튼 그림으로 (초록 = 확인, 보통 = 나중에)
-    public static bool SkinButton(Button b, bool green)
+    public const int ButtonNormal = 0, ButtonGreen = 1, ButtonRed = 2;
+
+    public static bool SkinButton(Button b, bool green) => SkinButton(b, green ? ButtonGreen : ButtonNormal);
+
+    // kind: ButtonNormal / ButtonGreen / ButtonRed (그림이 없으면 보통 버튼으로)
+    public static bool SkinButton(Button b, int kind)
     {
         PixelUISprites px = PixelUISprites.Instance;
         if (b == null || px == null) return false;
-        Sprite sprite = green && px.buttonGreen != null ? px.buttonGreen : px.buttonNormal;
+        Sprite sprite = kind == ButtonGreen && px.buttonGreen != null ? px.buttonGreen
+                      : kind == ButtonRed && px.buttonRed != null ? px.buttonRed : px.buttonNormal;
         if (sprite == null) return false;
-        Vector4 inset = sprite == px.buttonGreen ? px.buttonGreenInset : px.buttonNormalInset;
+        Vector4 inset = InsetOf(px, sprite);
 
         Image hit = b.GetComponent<Image>(); // 원래 색 상자: 투명하게 두고 클릭 판정만
         if (hit != null) { hit.color = new Color(1f, 1f, 1f, 0f); hit.raycastTarget = true; }
@@ -99,7 +105,7 @@ public static class JobWindowSkin
             if (px != null && pb != null && label != null)
             {
                 Sprite s = b.targetGraphic is Image art && art.sprite != null ? art.sprite : px.buttonNormal;
-                Vector4 inset = s == px.buttonGreen ? px.buttonGreenInset : s == px.buttonDisabled ? px.buttonDisabledInset : px.buttonNormalInset;
+                Vector4 inset = InsetOf(px, s);
                 float h = Mathf.Max(1f, r.sizeDelta.y);
                 float m = Mathf.Max(1f, s.rect.height - inset.y - inset.w) / h;     // 그림 픽셀 → 화면 픽셀
                 float capL = Mathf.Max(0f, s.border.x - inset.x) / m;               // 왼쪽 장식이 판자 안을 차지하는 폭
@@ -145,6 +151,10 @@ public static class JobWindowSkin
         }
         return button;
     }
+
+    private static Vector4 InsetOf(PixelUISprites px, Sprite s) =>
+        s == px.buttonGreen ? px.buttonGreenInset : s == px.buttonRed ? px.buttonRedInset
+        : s == px.buttonDisabled ? px.buttonDisabledInset : px.buttonNormalInset;
 
     public static void Outline(Text t, float distance)
     {

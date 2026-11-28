@@ -55,8 +55,8 @@ public class SkillCutIn : MonoBehaviour
     [SerializeField] private Length[] lengths =
     {
         new Length { id = "storm_origin", seconds = 2f },
-        new Length { id = "storm_ascent", seconds = 1.5f },
-        new Length { id = "shadow_ascent", seconds = 1.6f },
+        new Length { id = "storm_ascent", seconds = 0.9f },  // 첫 번째 4차: 빠르게 (12장 → 1초에 약 13장)
+        new Length { id = "shadow_ascent", seconds = 1.0f }, // 첫 번째 4차: 빠르게 (13장 → 1초에 13장)
         new Length { id = "shadow_origin", seconds = 2f },
     };
     [Tooltip("장과 장 사이를 살짝 겹쳐서 부드럽게 (AI 그림의 깜빡임 줄임)")]
@@ -185,6 +185,12 @@ public class SkillCutIn : MonoBehaviour
             foreach (Sprite f in s) if (f != null && ic.texture == f.texture) return; // 아이콘이 원본을 쓰는 중
         cache.Remove(id);
         if (s == null) return;
+        // 화면에 아직 걸려 있는 그림이면 먼저 떼어 냄 (지운 그림을 그리려다 오류 나는 것 방지)
+        if (instance != null)
+        {
+            if (instance.art != null && System.Array.IndexOf(s, instance.art.sprite) >= 0) instance.art.sprite = null;
+            if (instance.artNext != null && System.Array.IndexOf(s, instance.artNext.sprite) >= 0) instance.artNext.sprite = null;
+        }
         foreach (Sprite f in s)
         {
             if (f == null) continue;
@@ -394,8 +400,9 @@ public class SkillCutIn : MonoBehaviour
         if (time < 0f)
             return;
 
-        // 렉으로 한 프레임이 길어져도 컷인 그림을 건너뛰지 않게 (한 번에 최대 1/30초만 진행)
-        float dt = Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+        // 실제 시간대로 진행 (예전엔 한 번에 1/30초까지만 → 컴퓨터가 30fps 밑으로 떨어지면 컷인이 느려졌음)
+        // 아주 긴 멈춤(창 전환 등)만 0.1초로 자름
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
         time += dt;
         for (int i = 0; i < lines.Count; i++)
         {

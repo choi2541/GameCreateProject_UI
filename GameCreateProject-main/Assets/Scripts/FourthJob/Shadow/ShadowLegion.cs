@@ -159,6 +159,7 @@ public class ShadowLegion : FourthJobSkill
             int dmg = boss ? Dmg(bossBlastDamage, e) : (blastKillsMobs ? 999999 : Dmg(blastDamage, e));
             ShadowMark.Consume(e);
             JobTierUtil.Hit(e, dmg);
+            ScreenShake.Add(0.25f, 0.35f);
             if (!SkillFx.Anim("legion_blast", at, 3f, 0.55f, 0f, 63))
             {
                 SkillFx.Burst(at, 0.4f, 2.6f, new Color(0.95f, 0.85f, 1f, 0.95f), 0.35f);

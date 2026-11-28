@@ -23,6 +23,21 @@ public class PixelUISprites : MonoBehaviour
     public Sprite buttonNormal, buttonGreen, buttonDisabled;
     [Tooltip("버튼 그림에서 몸통 바깥 장식 크기 (왼, 아래, 오른, 위)")]
     public Vector4 buttonNormalInset, buttonGreenInset, buttonDisabledInset;
+    public Sprite buttonRed;
+    public Vector4 buttonRedInset;
+
+    [Header("결과 창 (스테이지 클리어 등) — 창 판 / 안쪽 칸 / 제목 판자")]
+    public Sprite panel;
+    [Tooltip("창 판 9칸 나누기 배율 (Image.pixelsPerUnitMultiplier)")]
+    public float panelMultiplier = 1f;
+    public bool panelTiled;
+    public Sprite innerFrame;
+    public float frameMultiplier = 1f;
+    public Sprite titleBoard;
+    [Tooltip("제목 판자 그림에서 판자 가운데 높이 (그림 가운데 기준, 높이 대비 비율)")]
+    public float titlePlank;
+    public Color titleColor = new Color(1f, 0.78f, 0.36f);
+    public Color subtitleColor = new Color(0.93f, 0.86f, 0.74f, 0.9f);
 
     public static Sprite JobFrame(int index)
     {
