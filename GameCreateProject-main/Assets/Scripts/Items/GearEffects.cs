@@ -355,6 +355,7 @@ public class GearEffects : MonoBehaviour
         shieldTimer = ShieldCooldown;
         Vector2 at = transform.position;
         SkillFx.Burst(at, 0.8f, 2.2f, new Color(0.5f, 0.85f, 1f, 0.9f), 0.3f, true, 66);
+        KnightUtil.Fx("gear_shield", at + Vector2.up * 0.5f, 2.6f, 0.5f, 0f, Color.white, false, transform, 66); // 금빛 보호막이 깨짐
         if (guard4) RingBurst();
         return true;
     }
@@ -549,6 +550,7 @@ public class GearEffects : MonoBehaviour
         int hp = Mathf.Max(1, Mathf.CeilToInt(health.MaxHealth * bloodReviveHp));
         Restore(hp, health.IsDead);
         SkillFx.Burst(transform.position, 0.6f, 3f, new Color(1f, 0.25f, 0.3f, 0.95f), 0.45f, true, 66);
+        KnightUtil.Fx("gear_revive", (Vector2)transform.position + Vector2.up * 0.9f, 3f, 0.7f, 0f, Color.white, false, transform, 66); // 붉은 심장 (버팀)
         return true;
     }
 
@@ -589,6 +591,7 @@ public class GearEffects : MonoBehaviour
         int hp = Mathf.Max(1, Mathf.CeilToInt(g.health.MaxHealth * g.bloodReviveHp));
         if (hpField != null) hpField.SetValue(g.health, hp);
         SkillFx.Burst(g.transform.position, 0.6f, 3f, new Color(1f, 0.25f, 0.3f, 0.95f), 0.45f, true, 66);
+        KnightUtil.Fx("gear_revive", (Vector2)g.transform.position + Vector2.up * 0.9f, 3f, 0.7f, 0f, Color.white, false, g.transform, 66);
         return true;
     }
 
@@ -628,7 +631,8 @@ public class GearEffects : MonoBehaviour
         EnemyHealth t = SkillUtil.Nearest(Container, transform.position, 6f);
         Vector2 at = t != null ? (Vector2)t.transform.position : (Vector2)transform.position;
         KnightElement el = SpellbladePassive.Element;
-        SbFx.Play(SbFx.Id("sb_boom", el), at, elementBurstRadius * 2f, 0.4f);
+        if (KnightUtil.Fx("gear_element", at + Vector2.up * elementBurstRadius * 0.4f, elementBurstRadius * 2.4f, 0.45f, 0f, Color.white, false, null, 66) == null) // 3속성 폭발
+            SbFx.Play(SbFx.Id("sb_boom", el), at, elementBurstRadius * 2f, 0.4f);
         KnightUtil.ForceElement = el;
         KnightUtil.Circle(at, elementBurstRadius, Mathf.Max(1, Mathf.RoundToInt(AttackPower() * elementBurstPercent / 100f)));
         KnightUtil.ForceElement = null;
@@ -643,6 +647,7 @@ public class GearEffects : MonoBehaviour
         if (!at.HasValue) return;
         shadowBursting = true;
         SkillFx.Burst(at.Value, 0.4f, shadowBurstRadius * 2f, new Color(0.6f, 0.3f, 1f, 0.85f), 0.35f, true, 66);
+        KnightUtil.Fx("gear_shadow", at.Value + Vector2.up * shadowBurstRadius * 0.45f, shadowBurstRadius * 2.2f, 0.5f, 0f, Color.white, false, null, 66); // 보라 그림자 폭발
         SkillUtil.DamageInRadius(Container, at.Value, shadowBurstRadius, Mathf.Max(1, Mathf.RoundToInt(AttackPower() * shadowBurstPercent / 100f)));
         shadowBursting = false;
     }

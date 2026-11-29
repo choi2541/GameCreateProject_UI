@@ -202,6 +202,9 @@ public class MobThemes : MonoBehaviour
         return f != null && f.Length > 0 ? f : null;
     }
 
+    // 죽는 그림 등: 지금 몹 그림(reference)과 같은 크기·기준점으로
+    public static Sprite[] RebuildLike(Sprite[] src, Sprite reference) => Rebuild(src, reference, 1f);
+
     // 원래 몹 그림과 같은 키·기준점이 되도록 다시 만듦 (충돌·체력바 위치는 그대로)
     private static Sprite[] Rebuild(Sprite[] src, Sprite reference, float sizeMul)
     {

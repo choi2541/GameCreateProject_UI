@@ -48,6 +48,7 @@ public class KnightGroundSlam : KnightSkillBase
     private IEnumerator Run()
     {
         Pose(AimDirection());
+        KnightLook.PlayPose(transform, "slam", hangTime * 2f + 0.25f); // 뛰어올라 → 내려찍기 그림
         yield return KnightUtil.Hop(transform, hangTime, 0.7f);
         KnightUtil.Fx("knight_shock", Origin, radius * 1.7f, 0.4f, 0f, new Color(0.9f, 0.93f, 1f));
         var hit = new HashSet<EnemyHealth>();
@@ -147,6 +148,7 @@ public class KnightWarCry : KnightSkillBase
         SkillFx.Burst(Origin, 0.5f, radius * 2f, new Color(1f, 0.6f, 0.2f, 0.55f), 0.4f, true);
         SkillFx.Burst(Origin, 0.3f, radius * 1.3f, new Color(1f, 0.8f, 0.4f, 0.4f), 0.3f, true);
         BskFx.Play("bsk_cry", Origin, radius * 1.4f, 0.5f, 0f, transform); // 함성 고리 (주황)
+        KnightLook.PlayPose(transform, "cry", 0.7f); // 검을 들고 외치는 그림
         foreach (EnemyHealth e in SkillUtil.EnemiesNow(Enemies))
             if (e != null && !e.IsDead && Vector2.Distance(e.transform.position, Origin) <= radius)
                 KnightSlow.Apply(e, slowTo, slowSeconds);
@@ -257,6 +259,7 @@ public class KnightLeapDash : DashAddon, IKnightSkill
     protected override void OnDashEnd(Vector2 at, Vector2 from)
     {
         KnightUtil.Fx("knight_shock", at, radius * 1.7f, 0.4f, 0f, KnightUtil.Orange);
+        KnightLook.PlayPose(transform, "slam", 0.3f, 0.5f); // 착지하며 내려찍는 그림
         SkillFx.Burst(at, 0.3f, radius * 2f, new Color(1f, 0.6f, 0.2f, 0.45f), 0.25f);
         KnightUtil.Circle(at, radius, damage, null, 3f);
     }

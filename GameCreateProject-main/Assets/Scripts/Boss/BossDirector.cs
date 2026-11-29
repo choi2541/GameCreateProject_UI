@@ -214,6 +214,7 @@ public class BossDirector : MonoBehaviour
         // 보스 본체는 적 목록 밖에 둠 (스킬 판정은 판정점이 담당 → 중복 피해 방지)
         GameObject obj = new GameObject($"Boss_{tier.displayName}");
         obj.transform.position = position;
+        BossController.FxW("boss_entrance", position + Vector2.up * tier.scale * 0.4f, tier.scale * 2.6f, 1.0f, 40); // 땅에서 어둠이 솟으며 등장
 
         boss = obj.AddComponent<BossController>();
         Sprite[] look = tier.sprite == null && !string.IsNullOrEmpty(tier.artId) ? SkillFx.Frames(tier.artId) : null;
@@ -460,12 +461,39 @@ public class BossLook : MonoBehaviour
     private float t, atkT = -1f;
     private bool wasBusy;
     private Vector3 last;
+    private string artId;
+    // 큰 기술 동작 (Resources/SkillFx/<id>_leap · _spin · _cry · _burrow · _sweep · _seed · _charge · _thrust · _summon)
+    private Sprite[] pose;
+    private float poseT, poseSeconds;
+    private bool poseLoop;
+    private int poseFrom, poseTo;
+
+    // 기술 동작 재생. 그림이 없으면 아무 일 없음. 기술이 끝나면(공격 중이 아니게 되면) 자동으로 끝남
+    // 그림 from~to 장만 seconds 동안 재생하고 마지막 장에서 멈춤 (공격 준비 → 내려치는 순간을 따로 맞출 때)
+    public void PlaySeq(string suffix, int from, int to, float seconds)
+    {
+        PlayPose(suffix, seconds, false);
+        if (pose == null) return;
+        poseFrom = Mathf.Clamp(from, 0, pose.Length - 1);
+        poseTo = Mathf.Clamp(to, poseFrom, pose.Length - 1);
+    }
+
+    public void PlayPose(string suffix, float seconds, bool loop = false)
+    {
+        if (string.IsNullOrEmpty(artId)) return;
+        Sprite[] f = SkillFx.Frames(artId + suffix);
+        if (f == null || f.Length == 0) return;
+        pose = Rebuild(f); poseT = 0f; poseSeconds = Mathf.Max(0.05f, seconds); poseLoop = loop;
+        poseFrom = 0; poseTo = pose.Length - 1;
+        atkT = -1f;
+    }
 
     public void Init(Sprite[] f, string id = null)
     {
         sr = GetComponent<SpriteRenderer>();
         boss = GetComponent<BossController>();
         last = transform.position;
+        artId = id;
         bool full = !string.IsNullOrEmpty(id) && SkillFx.Frames(id + "_move") != null;
         if (!full) { idle = f; return; }
         idle = Rebuild(f);
@@ -500,8 +528,21 @@ public class BossLook : MonoBehaviour
         last = p;
 
         bool busy = boss != null && boss.Busy;
-        if (busy && !wasBusy && atk != null) atkT = 0f; // 공격을 시작할 때 한 번: 들어올림 → 내려침
+        if (!busy && wasBusy) pose = null; // 기술이 끝나면 기술 동작도 끝
+        // (예전: 기술을 시작하자마자 공격 그림을 재생 → 실제로 맞는 순간보다 먼저 내려쳐서 어긋남. 이제 기술마다 준비·내려치기를 직접 맞춤)
         wasBusy = busy;
+        if (pose != null)
+        {
+            poseT += dt;
+            int n = poseTo - poseFrom + 1;
+            int pi = poseLoop ? Mathf.FloorToInt(poseT * 9f) % pose.Length
+                              : poseFrom + Mathf.Min(n - 1, Mathf.FloorToInt(poseT / poseSeconds * n));
+            sr.sprite = pose[pi];
+            PlayerHealth pp = BossUtil.Player();
+            if (pp != null) sr.flipX = pp.transform.position.x < transform.position.x;
+            if (!poseLoop && !busy && poseT > poseSeconds) pose = null;
+            return;
+        }
 
         Sprite[] use = null;
         int i = 0;

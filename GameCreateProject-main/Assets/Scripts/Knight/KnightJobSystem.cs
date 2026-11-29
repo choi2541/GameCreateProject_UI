@@ -94,6 +94,7 @@ public class KnightJobSystem : MonoBehaviour
         Apply();
         CharacterWindowUI.JobNameOverride = "기사 (2차)";
         SkillFx.Burst(transform.position, 0.5f, 5f, new Color(0.85f, 0.92f, 1f, 0.6f), 0.5f, true);
+        KnightUtil.Fx("job_promote", (Vector2)transform.position + Vector2.up * 1.4f, 4f, 1.0f, 0f, Color.white, false, transform, 66); // 전직 빛기둥
         return true;
     }
 
@@ -106,6 +107,7 @@ public class KnightJobSystem : MonoBehaviour
         CharacterWindowUI.JobNameOverride = b == KnightBranch.Spellblade ? "마검사" : "버서커";
         Color c = b == KnightBranch.Spellblade ? new Color(0.5f, 0.72f, 1f, 0.7f) : new Color(1f, 0.25f, 0.3f, 0.7f);
         SkillFx.Burst(transform.position, 0.5f, 6f, c, 0.6f, true);
+        KnightUtil.Fx("job_promote", (Vector2)transform.position + Vector2.up * 1.4f, 4f, 1.0f, 0f, Color.white, false, transform, 66); // 전직 빛기둥
         return true;
     }
 
@@ -116,6 +118,7 @@ public class KnightJobSystem : MonoBehaviour
         Apply();
         CharacterWindowUI.JobNameOverride = FourthName;
         SkillFx.Burst(transform.position, 0.5f, 7f, new Color(1f, 0.25f, 0.3f, 0.7f), 0.7f, true);
+        KnightUtil.Fx("job_promote", (Vector2)transform.position + Vector2.up * 1.4f, 4f, 1.0f, 0f, Color.white, false, transform, 66); // 전직 빛기둥
         return true;
     }
 

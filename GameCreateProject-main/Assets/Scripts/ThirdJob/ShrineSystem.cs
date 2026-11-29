@@ -377,6 +377,18 @@ public class ShrineSystem : MonoBehaviour
         if (current == s) Close(true);
     }
 
+    // 창에 띄울 직업 그림 (Resources/JobArt/shrine_spellblade · shrine_berserker) — 없으면 신전 그림
+    private Sprite WinArt(Kind kind)
+    {
+        string id = kind == Kind.Spirit ? "shrine_spellblade" : kind == Kind.Blood ? "shrine_berserker" : null;
+        if (id != null)
+        {
+            Texture2D tex = Resources.Load<Texture2D>("JobArt/" + id);
+            if (tex != null) return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        }
+        return Art(kind);
+    }
+
     private Sprite Art(Kind kind)
     {
         if (art.TryGetValue(kind, out Sprite cached) && cached != null) return cached;
@@ -471,14 +483,14 @@ public class ShrineSystem : MonoBehaviour
             if (k == null) return;
             if (s.tier == 4)
             {
-                ShowWindow(info.title, info.color, Art(s.kind), "4차 전직  →  " + k.FourthName, k.FourthDescription,
+                ShowWindow(info.title, info.color, WinArt(s.kind), "4차 전직  →  " + k.FourthName, k.FourthDescription,
                     "4차 전직", () => { if (k.Advance4()) Done(k.FourthName, info.color); });
                 current = s;
                 return;
             }
             KnightBranch kb = s.kind == Kind.Spirit ? KnightBranch.Spellblade : KnightBranch.Berserker;
             bool kReady = k.Tier >= 2;
-            ShowWindow(info.title, info.color, Art(s.kind),
+            ShowWindow(info.title, info.color, WinArt(s.kind),
                 kReady ? "3차 전직  →  " + info.job : "아직 전직할 수 없어요",
                 kReady ? info.desc : "2차 전직을 먼저 마치고 다시 오세요.\n(신전은 그대로 남아 있어요)",
                 kReady ? JobWindowSkin.WithRo(info.job) + " 전직" : null,

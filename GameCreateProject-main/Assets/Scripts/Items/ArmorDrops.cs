@@ -49,6 +49,7 @@ public class ArmorDrops : MonoBehaviour
     private void OnKill()
     {
         if (this == null) return;
+        MobDeathFx.OnKill(); // 몹이 죽는 그림 (없으면 연기 뭉게)
         float chance = mobChance * GearEffects.MobDropMultiplier;
         if (UnityEngine.Random.value >= chance) return;
         ItemGrade grade = RollGrade(mobCommon, mobRare, mobEpic, mobLegend);

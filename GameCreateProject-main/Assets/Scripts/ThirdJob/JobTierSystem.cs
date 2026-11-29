@@ -235,6 +235,7 @@ public class JobTierSystem : MonoBehaviour
         CollectSkills();
         EnforceSkills();
         CharacterWindowUI.JobNameOverride = branch == ArcherBranch.Shadow ? shadowName : stormName;
+        KnightUtil.Fx("job_promote", (Vector2)transform.position + Vector2.up * 1.4f, 4f, 1.0f, 0f, Color.white, false, transform, 66); // 전직 빛기둥
         BroadcastMessage("OnThirdJobAdvanced", SendMessageOptions.DontRequireReceiver);
         onThirdAdvanced?.Invoke();
     }
@@ -246,6 +247,7 @@ public class JobTierSystem : MonoBehaviour
         CollectSkills();
         EnforceSkills();
         CharacterWindowUI.JobNameOverride = (Branch == ArcherBranch.Shadow ? shadowName : stormName) + " (4차)";
+        KnightUtil.Fx("job_promote", (Vector2)transform.position + Vector2.up * 1.4f, 4f, 1.0f, 0f, Color.white, false, transform, 66); // 전직 빛기둥
         BroadcastMessage("OnFourthJobAdvanced", SendMessageOptions.DontRequireReceiver);
         onFourthAdvanced?.Invoke();
     }

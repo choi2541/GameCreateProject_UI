@@ -39,7 +39,7 @@ public class SkillFx : MonoBehaviour
     private const string FrameFolder = "SkillFx/";
     private static readonly Dictionary<string, Sprite[]> frameCache = new Dictionary<string, Sprite[]>();
     // 크지만 도트(하이픽셀)로 그린 그림 → 크게 늘려도 픽셀이 또렷하게(Point)
-    private static readonly HashSet<string> PixelArtIds = new HashSet<string> { "spirit_king" };
+    private static readonly HashSet<string> PixelArtIds = new HashSet<string> { "spirit_king", "mob_poof" };
 
     // 프레임 그림 목록. 없으면 null. (한 번 읽으면 기억해 둠)
     public static Sprite[] Frames(string id)
@@ -60,7 +60,7 @@ public class SkillFx : MonoBehaviour
             Texture2D tex = textures[i];
             // 작은 도트 그림은 또렷하게(Point), 받은 큰 그림(가로·세로 150px 이상)은 부드럽게(Bilinear)
             // → 크게 늘릴 때 줄무늬처럼 깨져 보이지 않게
-            tex.filterMode = (Mathf.Max(tex.width, tex.height) >= 150 && !PixelArtIds.Contains(id)) ? FilterMode.Bilinear : FilterMode.Point;
+            tex.filterMode = (Mathf.Max(tex.width, tex.height) >= 150 && !PixelArtIds.Contains(id) && !id.StartsWith("mob_death_")) ? FilterMode.Bilinear : FilterMode.Point;
             result[i] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
         }
         frameCache[id] = result;

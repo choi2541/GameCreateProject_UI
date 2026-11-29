@@ -67,9 +67,26 @@ public class SpellbladePassive : MonoBehaviour, IKnightSkill
         ElementChanged?.Invoke(e);
     }
 
+    // 기본 공격을 휘두를 때 속성 색 반달 검기 (Resources/SkillFx/sb_slash_fire|ice|bolt)
+    private Vector2 slashDir = Vector2.right;
+    private Vector3 slashLast;
+    private void OnSwingSlash()
+    {
+        if (this == null || !isActiveAndEnabled) return;
+        Vector2 o = transform.position;
+        EnemyHealth t = SkillUtil.Nearest(SkillUtil.EnemyContainer(null), o, 3.5f);
+        Vector2 dir = t != null ? ((Vector2)t.transform.position - o).normalized : slashDir;
+        string id = SbFx.Id("sb_slash", Element);
+        if (SkillFx.Frames(id) == null) id = "sb_slash";
+        if (SkillFx.Frames(id) == null) return;
+        KnightUtil.Fx(id, o + dir * 0.75f + new Vector2(0f, 0.2f), 1.3f, 0.28f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, Color.white, dir.x < 0f, transform, 63);
+    }
+
     private void OnEnable()
     {
         KnightUtil.Hit += OnHit;
+        KnightUtil.BasicSwing += OnSwingSlash;
+        slashLast = transform.position;
         if (aura == null)
         {
             var go = new GameObject("SpellbladeAura");
@@ -86,12 +103,15 @@ public class SpellbladePassive : MonoBehaviour, IKnightSkill
     private void OnDisable()
     {
         KnightUtil.Hit -= OnHit;
+        KnightUtil.BasicSwing -= OnSwingSlash;
         if (aura != null) aura.gameObject.SetActive(false);
         KnightUtil.DamageMultiplier = 1f;
     }
 
     private void Update()
     {
+        Vector2 mv = transform.position - slashLast; slashLast = transform.position;
+        if (mv.sqrMagnitude > 0.00001f) slashDir = mv.normalized;
         KnightUtil.DamageMultiplier = (Element == KnightElement.Fire || AllElements || SpellbladeSpiritKing.Empowered) ? 1f + fireBonus : 1f;
         if (aura != null)
         {

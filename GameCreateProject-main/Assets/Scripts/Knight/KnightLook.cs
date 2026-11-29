@@ -23,6 +23,9 @@ public class KnightLook : MonoBehaviour
     private PlayerAttackVisual.Motion lastMotion;
     private float motionStart, attackStart;
     private int attackCount;
+    // 스킬 동작 (땅 찍기 · 함성): 그림이 있으면 그동안 이 그림
+    private string poseAnim;
+    private float poseStart, poseSeconds, poseFrom;
     private PlayerMovement movement;
     private float lastAttackUntil;
     private static readonly System.Reflection.FieldInfo AttackUntilField =
@@ -116,6 +119,30 @@ public class KnightLook : MonoBehaviour
         return arr;
     }
 
+    // 스킬에서 부름: 예) KnightLook.PlayPose(transform, "slam", 0.6f)  · startFrac 0.5 = 뒤 절반(내려찍기)부터
+    public static void PlayPose(Transform t, string anim, float seconds, float startFrac = 0f)
+    {
+        if (t == null) return;
+        KnightLook k = t.GetComponent<KnightLook>();          // (유니티 오브젝트라 ?? 대신 직접 확인)
+        if (k == null) k = t.GetComponentInParent<KnightLook>();
+        if (k == null) k = t.GetComponentInChildren<KnightLook>();
+        if (k == null) return;
+        k.poseAnim = anim; k.poseStart = Time.time; k.poseSeconds = Mathf.Max(0.05f, seconds); k.poseFrom = Mathf.Clamp01(startFrac);
+    }
+
+    // 정확히 그 동작·방향 그림만 (다른 동작으로 대신하지 않음). 없으면 앞(down) 그림 → 그래도 없으면 null
+    private Sprite[] Exact(string prefix, string anim, PlayerAttackVisual.Facing face, out bool flip)
+    {
+        flip = false;
+        string dir = face == PlayerAttackVisual.Facing.Up ? "up" : face == PlayerAttackVisual.Facing.Down ? "down"
+                   : face == PlayerAttackVisual.Facing.Left ? "left" : "right";
+        Sprite[] f = Frames(prefix, anim + "_" + dir);
+        if (f != null) return f;
+        if (dir == "left") { f = Frames(prefix, anim + "_right"); if (f != null) { flip = true; return f; } }
+        if (dir == "right") { f = Frames(prefix, anim + "_left"); if (f != null) { flip = true; return f; } }
+        return Frames(prefix, anim + "_down");
+    }
+
     private void LateUpdate()
     {
         if (visual == null || sr == null) return;
@@ -149,6 +176,32 @@ public class KnightLook : MonoBehaviour
             Vector2 input = movement != null ? movement.CurrentMoveInput : Vector2.zero;
             if (input.sqrMagnitude > 0.0001f) { m = PlayerAttackVisual.Motion.Walk; face = PlayerAttackVisual.DirectionToFacing(input, face); }
             else m = PlayerAttackVisual.Motion.Idle;
+        }
+
+        // 스킬 동작 중이면 그 그림 (맞는 중엔 맞기 우선)
+        if (poseAnim != null && m != PlayerAttackVisual.Motion.Hurt && Time.time < poseStart + poseSeconds)
+        {
+            bool pf;
+            Sprite[] pfr = Exact(prefix, poseAnim, face, out pf);
+            if (pfr != null)
+            {
+                float u = poseFrom + (Time.time - poseStart) / poseSeconds * (1f - poseFrom);
+                sr.sprite = pfr[Mathf.Clamp(Mathf.FloorToInt(u * pfr.Length), 0, pfr.Length - 1)];
+                sr.flipX = pf;
+                return;
+            }
+        }
+        // 대쉬 그림이 있으면 대쉬 (없으면 걷기를 빠르게)
+        if (m == PlayerAttackVisual.Motion.Dash)
+        {
+            bool df;
+            Sprite[] dfr = Exact(prefix, "dash", face, out df);
+            if (dfr != null && Frames(prefix, "dash_" + "down") != null)
+            {
+                sr.sprite = dfr[Mathf.FloorToInt((Time.time - motionStart) * 14f) % dfr.Length];
+                sr.flipX = df;
+                return;
+            }
         }
 
         string anim; float frame;
