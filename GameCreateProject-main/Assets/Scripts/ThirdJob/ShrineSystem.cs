@@ -54,6 +54,8 @@ public class ShrineSystem : MonoBehaviour
         public int tier; // 3 또는 4
         public GameObject go;
         public SpriteRenderer glow;
+        public SpriteRenderer body, shadow; // 신전 그림 · 바닥 그림자
+        public WorldDepthSort depth;        // 팀장 앞뒤 정렬 (캐릭터·나무와 똑같이)
         public RectTransform arrow, arrowImage;
         public Text arrowLabel;
         public bool waitExit; // [나중에] 뒤에는 한 번 멀어졌다가 다시 와야 창이 뜸
@@ -67,6 +69,23 @@ public class ShrineSystem : MonoBehaviour
     [Tooltip("내 직업이 아닌 신전이 남아 있는 시간 (초)")]
     [SerializeField, Min(5f)] private float wrongLifetime = 40f;
     private float nextRoll;
+
+    [Header("보스 처치 신전")]
+    [Tooltip("켜면 시간+확률로도 신전이 나옴 (나중에 쓸 기능 · 지금은 꺼둠)")]
+    [SerializeField] private bool randomShrines = false;
+    [Tooltip("이 번호의 보스를 잡으면 3차 신전 (0 = 첫 보스)")]
+    [SerializeField, Min(0)] private int thirdBossIndex = 0;
+    [Tooltip("이 번호의 보스를 잡으면 4차 신전 (1 = 두 번째 보스)")]
+    [SerializeField, Min(0)] private int fourthBossIndex = 1;
+    private bool thirdEarned, fourthEarned; // 보스를 잡아서 신전 받을 자격이 생김 (아직 그 단계가 아니면 기다렸다가 나옴)
+
+    private void OnEnable() { BossDirector.BossKilled += OnBossKilled; }
+    private void OnDisable() { BossDirector.BossKilled -= OnBossKilled; }
+    private void OnBossKilled(int index)
+    {
+        if (index == thirdBossIndex) thirdEarned = true;
+        if (index == fourthBossIndex) fourthEarned = true;
+    }
 
     private static ShrineSystem instance;
     private static int closedFrame = -1;
@@ -166,8 +185,12 @@ public class ShrineSystem : MonoBehaviour
         int stage = Stage;
         float time = GameSession.Instance != null ? GameSession.Instance.SurvivalTime : 0f;
 
-        // 나타나기: 시간이 되면 1분마다 하나씩 (장신구 확률로 내 직업 신전)
-        if ((stage == 2 && time >= thirdMinute * 60f) || (stage == 3 && time >= fourthMinute * 60f && FourthExists))
+        // 보스를 잡으면 신전 (그 단계가 되면 바로)
+        if (stage == 2 && thirdEarned && !thirdSpawned) SpawnThird();
+        if (stage == 3 && fourthEarned && !fourthSpawned && FourthExists) SpawnFourth();
+
+        // [나중에] 시간이 되면 1분마다 하나씩 (장신구 확률로 내 직업 신전)
+        if (randomShrines && ((stage == 2 && time >= thirdMinute * 60f) || (stage == 3 && time >= fourthMinute * 60f && FourthExists)))
         {
             if (!HasRight(stage + 1) && !HasWrong() && time >= nextRoll)
             {
@@ -210,8 +233,37 @@ public class ShrineSystem : MonoBehaviour
         }
     }
 
+    // 신전도 캐릭터처럼 앞뒤가 바뀜: 캐릭터 발이 신전 발판 가운데보다 위(뒤)면 신전이 캐릭터를 가리고, 아래(앞)면 캐릭터가 신전을 가림
+    private void SortShrines()
+    {
+        // 몸은 팀장 WorldDepthSort가 정렬. 바닥 빛·그림자는 바닥 층(WorldGround)에서 몸 바로 아래
+        foreach (Shrine s in shrines)
+        {
+            if (s.go == null || s.body == null) continue;
+            if (s.depth == null)
+            {
+                // 팀장 정렬 시스템이 없는 버전: 예전처럼 주인공 기준 앞/뒤
+                Transform p = Player;
+                SpriteRenderer pr = p != null ? p.GetComponent<SpriteRenderer>() : null;
+                if (pr == null) continue;
+                Bounds b = s.body.bounds;
+                bool playerBehind = pr.bounds.min.y > b.min.y + b.size.y * 0.22f;
+                s.body.sortingLayerID = pr.sortingLayerID;
+                s.body.sortingOrder = pr.sortingOrder + (playerBehind ? 2 : -2);
+                if (s.shadow != null) { s.shadow.sortingLayerID = pr.sortingLayerID; s.shadow.sortingOrder = pr.sortingOrder - 6; }
+                if (s.glow != null) { s.glow.sortingLayerID = pr.sortingLayerID; s.glow.sortingOrder = pr.sortingOrder - 5; }
+                continue;
+            }
+            int o = s.depth.Order;
+            if (s.shadow != null) { s.shadow.sortingLayerName = "WorldGround"; s.shadow.sortingOrder = o - 3; }
+            if (s.glow != null) { s.glow.sortingLayerName = "WorldGround"; s.glow.sortingOrder = o - 2; }
+        }
+    }
+
     private void LateUpdate()
     {
+        SortShrines();
+        FixUnderTrees();
         Camera cam = Camera.main;
         foreach (Shrine s in shrines)
         {
@@ -336,6 +388,32 @@ public class ShrineSystem : MonoBehaviour
         sr.sprite = sprite;
         if (sprite == null) { sr.sprite = GlowSprite(); sr.color = Infos[(int)kind].color; }
         sr.sortingOrder = -1;
+        s.body = sr;
+
+        // 팀장 앞뒤 정렬에 연결: 발판 가운데쯤이 "발밑"
+        //  - 캐릭터가 신전 뒤로 가면 신전이 가리고 캐릭터는 실루엣 (신전 = 나무 같은 장애물)
+        //  - 신전이 나무·바위 뒤에 있으면 가려진 부분이 캐릭터처럼 하늘색 실루엣
+        if (sprite != null)
+        {
+            Bounds lb = sprite.bounds; // 몸 그림 기준(로컬) 크기
+            Vector2 foot = new Vector2(lb.center.x, lb.min.y + lb.size.y * 0.22f);
+            s.depth = WorldSortUtil.AddDepth(body, new[] { sr }, foot, true);
+            if (s.depth != null) WorldSortUtil.AddSilhouette(body, sr, s.depth, WorldSortUtil.PlayerLook());
+        }
+
+        // 바닥 그림자 (신전 발판 아래 납작한 검은 타원)
+        var shGo = new GameObject("Shadow");
+        shGo.transform.SetParent(s.go.transform, false);
+        s.shadow = shGo.AddComponent<SpriteRenderer>();
+        s.shadow.sprite = GlowSprite();
+        s.shadow.color = new Color(0f, 0f, 0f, 0.45f);
+        s.shadow.sortingOrder = -3;
+        if (sprite != null)
+        {
+            Bounds b = sr.bounds;
+            shGo.transform.position = new Vector3(b.center.x, b.min.y + b.size.y * 0.06f, 0f);
+            shGo.transform.localScale = new Vector3(b.size.x * 1.15f, b.size.x * 0.32f, 1f);
+        }
 
         BuildArrow(s);
         shrines.Add(s);
@@ -345,15 +423,75 @@ public class ShrineSystem : MonoBehaviour
     private Vector2 FreeSpot(Vector2 center, float angle)
     {
         Vector2 first = Vector2.zero;
+        // 나무 그림(잎이 넓게 퍼짐) 목록: 나무 아래에 신전이 묻히지 않게
+        var trees = TreeBounds(null);
         for (int tryN = 0; tryN < 24; tryN++)
         {
             float a = (angle + tryN * 47f) * Mathf.Deg2Rad;
             float r = Random.Range(minDistance, maxDistance);
             Vector2 p = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
             if (tryN == 0) first = p;
-            if (IsFree(p, shrineWidth * 0.75f)) return p;
+            if (IsFree(p, shrineWidth * 0.75f) && !UnderTree(p, trees)) return p;
         }
         return first;
+    }
+
+    // 맵의 나무(잎 = Tree_*, 기둥 = 나무_기둥_*)와 바위(Rock_*, 돌_본체_*) — 그림자는 빼고
+    private static bool IsTreeOrRock(string n) =>
+        !n.Contains("그림자") && (n.StartsWith("나무_") || n.StartsWith("Tree") || n.StartsWith("Rock") || n.StartsWith("돌_"));
+
+    private static System.Collections.Generic.List<Bounds> TreeBounds(System.Collections.Generic.List<int> orders)
+    {
+        var list = new System.Collections.Generic.List<Bounds>();
+        foreach (SpriteRenderer r in FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None))
+            if (r != null && r.enabled && r.gameObject.activeInHierarchy && IsTreeOrRock(r.name))
+            {
+                list.Add(r.bounds);
+                if (orders != null) orders.Add(r.sortingOrder);
+            }
+        return list;
+    }
+
+    // 맵 조각이 나중에 생겨서 신전이 나무 밑에 깔리면: 화면 밖일 때 빈 땅으로 옮김
+    private float nextTreeCheck;
+    private readonly System.Collections.Generic.List<int> treeOrders = new System.Collections.Generic.List<int>();
+    private System.Collections.Generic.List<Bounds> treeCache = new System.Collections.Generic.List<Bounds>();
+    private void FixUnderTrees()
+    {
+        if (shrines.Count == 0) return;
+        if (Time.unscaledTime >= nextTreeCheck)
+        {
+            nextTreeCheck = Time.unscaledTime + 0.5f;
+            treeOrders.Clear();
+            treeCache = TreeBounds(treeOrders);
+            Transform player = Player;
+            Camera cam = Camera.main;
+            foreach (Shrine s in shrines)
+            {
+                if (s.go == null || IsOpen) continue;
+                Vector2 pos = s.go.transform.position;
+                if (!UnderTree(pos, treeCache)) continue;
+                Vector3 v = cam != null ? cam.WorldToViewportPoint(pos) : Vector3.zero;
+                bool onScreen = cam != null && v.z > 0f && v.x > -0.15f && v.x < 1.15f && v.y > -0.15f && v.y < 1.15f;
+                if (!onScreen && player != null)
+                {
+                    Vector2 to = pos - (Vector2)player.position;
+                    s.go.transform.position = FreeSpot((Vector2)player.position, Mathf.Atan2(to.y, to.x) * Mathf.Rad2Deg);
+                }
+            }
+        }
+    }
+
+    private bool UnderTree(Vector2 p, System.Collections.Generic.List<Bounds> trees)
+    {
+        var mine = new Bounds(new Vector3(p.x, p.y + shrineWidth * 0.3f, 0f), new Vector3(shrineWidth * 1.1f, shrineWidth * 1.0f, 10f));
+        foreach (Bounds b in trees)
+        {
+            Bounds t = b; t.size = new Vector3(t.size.x, t.size.y, 10f);
+            t.center = new Vector3(t.center.x, t.center.y, 0f);
+            if (t.Intersects(mine)) return true;
+        }
+        return false;
     }
 
     private static bool IsFree(Vector2 p, float radius)

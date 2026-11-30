@@ -92,6 +92,13 @@ public class BossController : MonoBehaviour
         body.sprite = sprite != null ? sprite : SkillUtil.CircleSprite();
         body.color = sprite != null ? Color.white : config.color;
         body.sortingOrder = 40;
+        // 팀장 앞뒤 정렬 + 가림 실루엣 (몹과 같은 붉은 실루엣). 발밑 = 팀장 보스 그림자와 같은 위치
+        if (body.sprite != null)
+        {
+            Vector2 foot = new Vector2(0f, -0.27f * body.sprite.bounds.size.y);
+            WorldDepthSort depthSort = WorldSortUtil.AddDepth(gameObject, new[] { body }, foot, false);
+            if (depthSort != null) WorldSortUtil.AddSilhouette(gameObject, body, depthSort, WorldSortUtil.EnemyLook());
+        }
 
         // 플레이어 공격이 맞을 수 있도록 콜라이더 + 물리 몸체 (돌/나무는 통과)
         Rigidbody2D rb = gameObject.AddComponent<Rigidbody2D>();
@@ -214,8 +221,27 @@ public class BossController : MonoBehaviour
         hitPoint.transform.position = target;
     }
 
+    // 보스가 만든 이펙트 목록: 보스가 죽거나 사라지면 같이 지움 (공격 도중 죽어도 그림이 남지 않게)
+    private readonly List<GameObject> spawnedFx = new List<GameObject>();
+    private void Track(GameObject go, float maxLife)
+    {
+        if (go == null) return;
+        spawnedFx.RemoveAll(x => x == null);
+        spawnedFx.Add(go);
+        Destroy(go, maxLife); // 혹시 몰라 시간 지나면 무조건 사라짐
+    }
+
+    private void ClearSpawnedFx()
+    {
+        foreach (GameObject go in spawnedFx) if (go != null) Destroy(go);
+        spawnedFx.Clear();
+        if (activeRoot != null) Destroy(activeRoot.gameObject);
+        if (activeLance != null) Destroy(activeLance.gameObject);
+    }
+
     private void OnDestroy()
     {
+        ClearSpawnedFx();
         if (activeRoot != null) Destroy(activeRoot.gameObject);
         if (activeLance != null) Destroy(activeLance.gameObject);
         if (hitPoint != null)
@@ -259,6 +285,7 @@ public class BossController : MonoBehaviour
         if (IsDead) return;
         IsDead = true;
         StopAllCoroutines();
+        ClearSpawnedFx(); // 쓰던 공격 그림(도넛 고리 · 뿌리 등)도 같이 지움
 
         SkillFx.Burst(transform.position, HitRadius, HitRadius * 8f, new Color(1f, 0.85f, 0.4f, 0.8f), 0.8f);
         SkillFx.Burst(transform.position, HitRadius, HitRadius * 10f, new Color(1f, 1f, 1f, 0.9f), 0.6f, true);
@@ -910,6 +937,7 @@ public class BossController : MonoBehaviour
         }
         var go = new GameObject("BossRootSweep");
         go.transform.position = c;
+        Track(go, 3f);
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sweepFrames[0];
         sr.sortingOrder = 39; // 보스 몸 뒤 (밑동이 몸 속에서 나옴)
@@ -1181,6 +1209,7 @@ public class BossController : MonoBehaviour
         {
             go = new GameObject("BossWaveRing");
             go.transform.position = c;
+            Track(go, seconds + 0.3f); // 보스가 중간에 죽어도 고리가 남지 않게
             sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = f[2];
             sr.sortingOrder = 45;

@@ -39,7 +39,7 @@ public class ShadowLegion : FourthJobSkill
     [SerializeField, Min(1)] private int bossBlastDamage = 600;
 
     public override ArcherBranch Branch => ArcherBranch.Shadow;
-    public override string DisplayName => "오리진 · 그림자 군단";
+    public override string DisplayName => "오의 · 그림자 군단";
     public override string Description => "적을 묶고 주위·적 곁에 분신 군단을 불러\n표식 화살 → 표식 그물 → 한꺼번에 대폭발";
 
     private static readonly Color CloneColor = new Color(0.22f, 0.05f, 0.36f, 0.9f);

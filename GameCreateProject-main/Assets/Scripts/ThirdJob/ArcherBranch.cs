@@ -64,7 +64,7 @@ public static class JobTierUtil
     // 보스인지 (Boss 폴더를 지워도 에러 없도록 이름으로 확인)
     public static bool IsBoss(EnemyHealth enemy)
     {
-        return enemy != null && enemy.GetComponent("BossController") != null;
+        return enemy != null && (enemy.GetComponent("BossController") != null || enemy.GetComponent("BossHitProxy") != null);
     }
 
     public static void Hit(EnemyHealth enemy, int damage)

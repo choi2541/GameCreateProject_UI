@@ -23,7 +23,7 @@ public class StormSummon : FourthJobSkill
     [SerializeField, Min(0.2f)] private float blastScreenSize = 1.1f;
 
     public override ArcherBranch Branch => ArcherBranch.Storm;
-    public override string DisplayName => "오리진 · 폭풍 소환";
+    public override string DisplayName => "오의 · 폭풍 소환";
     public override string Description => "하늘로 쏜 화살이 폭풍을 불러\n토네이도가 화면을 휩쓴 뒤 하나로 합쳐져 대폭발";
 
     private void Reset() { key = KeyCode.C; maxCharges = 1; chargeSeconds = 90f; cutInId = "storm_origin"; }

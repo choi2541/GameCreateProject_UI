@@ -33,7 +33,7 @@ public class ThunderSpiritArrow : FourthJobSkill
     private const string ArrowFx = "thunder_arrow", HitFx = "thunder_hit", ZapFx = "thunder_zap";
 
     public override ArcherBranch Branch => ArcherBranch.Storm;
-    public override string DisplayName => "어센트 · 뇌령의 화살";
+    public override string DisplayName => "비기 · 뇌령의 화살";
     public override string Description => "번개 정령이 실린 화살이 적에게 꽂히면\n화면 안의 모든 적에게 전격이 연쇄로 튐";
 
     private readonly List<EnemyHealth> order = new List<EnemyHealth>(128);
@@ -103,6 +103,8 @@ public class ThunderSpiritArrow : FourthJobSkill
         int perStep = Mathf.Max(1, Mathf.CeilToInt(total / (float)maxSteps));
         for (int start = 0; start < total; start += perStep)
         {
+            // 보스 처치 보상 창이 열린 프레임에는 EnemyHealth가 피해를 받지 않는다.
+            while (Time.timeScale <= 0f) yield return null;
             int end = Mathf.Min(total, start + perStep);
             for (int i = start; i < end; i++)
             {

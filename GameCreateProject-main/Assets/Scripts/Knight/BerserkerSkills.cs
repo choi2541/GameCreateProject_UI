@@ -382,8 +382,7 @@ public class BerserkerBloodSlam : KnightSkillBase
             {
                 float a = (i + ring * 0.5f) * Mathf.PI * 2f / counts[ring];
                 Vector2 p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radii[ring];
-                if (BskFx.Play("bsk_rise", p + new Vector2(0f, 0.45f), 1.3f, 0.45f) == null)
-                    KnightUtil.Fx("blood_spike", p + new Vector2(0f, 0.35f), 1.2f, 0.4f, 0f, Color.white);
+                KnightUtil.Fx("blood_spike", p + new Vector2(0f, 0.35f), 1.2f, 0.4f, 0f, Color.white); // 원래대로: 붉은 피 결정 (스킬 아이콘과 같은 모양)
                 KnightUtil.Circle(p, 0.75f, spikeDamage, hit);
             }
         }
@@ -610,7 +609,7 @@ public class BerserkerDeathLotus : FourthJobSkill, IKnightSkill
     public KnightBranch KnightBranch => KnightBranch.Berserker;
     public override ArcherBranch Branch => ArcherBranch.Shadow; // (4차 칸 색깔용)
     public override string DisplayName => "검의 연꽃";
-    public override string Description => "검 12개를 사방으로 뿜어 적을 하나씩 베고, 남은 검은 8초 동안 머물며 다가오는 적을 벱니다. 오리진 때 같이 날아갑니다.";
+    public override string Description => "검 12개를 사방으로 뿜어 적을 하나씩 베고, 남은 검은 8초 동안 머물며 다가오는 적을 벱니다. 오의를 쓸 때 같이 날아갑니다.";
 
     protected override void Awake()
     {

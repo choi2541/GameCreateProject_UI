@@ -111,6 +111,16 @@ public class BossDirector : MonoBehaviour
     [Tooltip("비워두면 맑은 고딕 등 PC 기본 한글 폰트")]
     [SerializeField] private Font uiFont;
 
+    [SerializeField] private AudioClip orcBattleMusic;
+    [SerializeField] private AudioClip orcWarningSound;
+    private BossController musicOwner;
+
+    private void EndOrcMusic()
+    {
+        if (GameAudio.Instance != null) GameAudio.Instance.SetBattleMusic(null);
+        musicOwner = null;
+    }
+
     private int nextTier;
     private bool spawning;
     private BossController boss;
@@ -151,6 +161,7 @@ public class BossDirector : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (musicOwner != null) EndOrcMusic();
         if (canvasObject != null) Destroy(canvasObject);
         if (runtimeFont != null) Destroy(runtimeFont);
     }
@@ -195,6 +206,7 @@ public class BossDirector : MonoBehaviour
 
         incomingDirection = SkillUtil.Rotate(Vector2.right, UnityEngine.Random.Range(0f, 360f));
         showIncoming = true;
+        if (tier.theme == BossTheme.Orc) SkillSound.Play(orcWarningSound);
         ShowBanner("WARNING", $"{tier.displayName} 이(가) {BossUtil.CompassName(incomingDirection)}에서 다가옵니다", warningSeconds + 1f);
         yield return new WaitForSeconds(warningSeconds);
 
@@ -220,6 +232,8 @@ public class BossDirector : MonoBehaviour
         Sprite[] look = tier.sprite == null && !string.IsNullOrEmpty(tier.artId) ? SkillFx.Frames(tier.artId) : null;
         boss.Init(tier, tier.sprite != null ? tier.sprite : (look != null ? look[0] : null), layer, container);
         if (look != null && look.Length > 1) obj.AddComponent<BossLook>().Init(look, tier.artId);
+        if (player != null && player.TryGetComponent<CharacterGroundShadow>(out var groundShadow))
+            groundShadow.AddBossShadow(obj.GetComponent<SpriteRenderer>());
         boss.SkillAnnounced += name => ShowCallout($"【 {name} 】");
         boss.PhaseChanged += (phase, title) =>
         {
@@ -227,14 +241,24 @@ public class BossDirector : MonoBehaviour
             ShowCallout(title);
         };
         boss.Died += OnBossDied;
+        if (tier.theme == BossTheme.Orc && orcBattleMusic != null)
+        {
+            musicOwner = boss;
+            GameAudio.Instance?.SetBattleMusic(orcBattleMusic);
+        }
 
         showIncoming = false;
         spawning = false;
     }
 
+    // 보스 처치 알림 (0 = 1번째 보스, 1 = 2번째 보스 …) — 신전이 이걸 듣고 나타남
+    public static System.Action<int> BossKilled;
+
     private void OnBossDied(BossController dead)
     {
+        BossKilled?.Invoke(dead.TierIndex);
         ShowBanner("BOSS DEFEATED", $"{dead.DisplayName} 처치!", 2.5f);
+        if (dead == musicOwner) EndOrcMusic();
         if (boss == dead) boss = null;
 
         bool final = lastBossEndsGame && dead.TierIndex == tiers.Length - 1;
@@ -576,6 +600,8 @@ public class BossLook : MonoBehaviour
         r.flipX = sr.flipX;
         r.sortingLayerID = sr.sortingLayerID;
         r.sortingOrder = sr.sortingOrder;
+        if (TryGetComponent<CharacterGroundShadow>(out var groundShadow))
+            groundShadow.AddBossShadow(r, fadeWithBody: true);
         go.AddComponent<BossDeathAnim>().frames = die;
     }
 }

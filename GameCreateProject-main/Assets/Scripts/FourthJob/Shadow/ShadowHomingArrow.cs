@@ -19,7 +19,7 @@ public class ShadowHomingArrow : FourthJobSkill
     [SerializeField, Min(1f)] private float maxSeconds = 8f;
 
     public override ArcherBranch Branch => ArcherBranch.Shadow;
-    public override string DisplayName => "어센트 · 그림자 추적 화살";
+    public override string DisplayName => "비기 · 그림자 추적 화살";
     public override string Description => "추적 화살이 화면 안의 적을\n하나씩 전부 꿰뚫고 사라짐 (관통마다 큰 피해)";
 
     private const int TrailLength = 18;
